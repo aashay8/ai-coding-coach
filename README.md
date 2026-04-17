@@ -1,0 +1,221 @@
+# CodeCoach
+
+A privacy-first, budget-friendly coding tutor for **interview-style practice**.
+Write code in the browser, get AI-powered hints and explanations from a **local Ollama model**,
+and run your solution inside an **isolated Docker sandbox** — never on the host.
+
+> **Core values (never violated):**
+> - 100% local & private — no cloud LLMs (no OpenAI / Anthropic / Gemini / Grok / …). Only Ollama at `http://localhost:11434`.
+> - Budget-friendly — no paid APIs, anywhere.
+> - Secure by default — user-submitted code executes only inside short-lived, resource-capped, network-disabled Docker containers.
+> - Runs locally via a Conda env (`coding_coach`) with Poetry-managed Python dependencies.
+
+---
+
+## Table of contents
+
+- [Features (planned)](#features-planned)
+- [Architecture at a glance](#architecture-at-a-glance)
+- [Tech stack](#tech-stack)
+- [Repository layout](#repository-layout)
+- [Local setup](#local-setup)
+- [Recommended MCP servers for development](#recommended-mcp-servers-for-development)
+- [Roadmap](#roadmap)
+- [Contributing & agent rules](#contributing--agent-rules)
+
+---
+
+## Features (planned)
+
+- **Problem library** — curated interview-style problems (arrays, strings, graphs, DP, system-design-lite, …) with difficulty, tags, and hidden test cases.
+- **In-browser editor** — Monaco-powered editor with syntax highlighting, multi-language starter templates, and autosave.
+- **AI Coach (local)** — progressive hints from a local Ollama model:
+  - *Nudge* → *Conceptual hint* → *Pseudocode* → *Targeted code suggestion* → *Full explanation*.
+  - User-adjustable **hint aggressiveness** (e.g. `subtle`, `balanced`, `explicit`).
+- **Safe code execution** — server validates code, ships it to an ephemeral Docker container (no network, read-only FS except `/tmp`, CPU + memory + wall-time caps, non-root user), streams stdout/stderr + test results back.
+- **Session journal** — every attempt, hint used, and outcome is logged so the learner can review their pattern of struggle & growth.
+- **Spaced revisit** — problems the learner stumbled on resurface on a spaced-repetition-ish schedule.
+- **Auth** — simple local email+password JWT auth; everything stays on-device.
+
+## Architecture at a glance
+
+```
+┌────────────────────────┐      ┌──────────────────────────────┐
+│  React + Vite (TS)     │◀───▶│  FastAPI backend             │
+│  TanStack Query, Zod   │ HTTP │  (Pydantic v2, SQLAlchemy)   │
+│  Monaco editor         │      └──────┬──────────┬────────────┘
+└────────────────────────┘             │          │
+                                       │          │
+                                       ▼          ▼
+                              ┌───────────┐  ┌─────────────┐
+                              │ Postgres  │  │ Redis cache │
+                              └───────────┘  └─────────────┘
+                                       │
+                                       ▼
+            ┌──────────────────────────────────────────────┐
+            │  Services                                    │
+            │  ├─ OllamaClient  → http://localhost:11434   │
+            │  ├─ HintService   (progressive hint ladder)  │
+            │  ├─ Validator     (AST + regex allowlist)    │
+            │  └─ SandboxRunner (docker SDK, ephemeral)    │
+            └──────────────────────────────────────────────┘
+                                       │
+                                       ▼
+                              ┌───────────────────┐
+                              │  Docker engine    │
+                              │  (user-code only) │
+                              └───────────────────┘
+```
+
+See [`docs/architecture.md`](docs/architecture.md) and [`docs/security.md`](docs/security.md) for deeper dives.
+
+## Tech stack
+
+**Backend**
+- FastAPI (Python **3.11+**)
+- PostgreSQL via **SQLAlchemy 2.0 + asyncpg**
+- **Alembic** for migrations
+- **Docker SDK** (`docker` Python lib) for the sandbox
+- **Ollama** (HTTP client) — local models only
+- Pydantic v2
+- Simple JWT auth (FastAPI dependency, `pyjwt` or `python-jose`)
+
+**Frontend**
+- **React + Vite + TypeScript**
+- **TanStack Query**, **Zod**, React Hook Form
+- **Tailwind CSS** (shadcn/ui optional — confirm before adopting)
+- Monaco editor (code editor)
+
+**Infra / dev**
+- **Conda** env `coding_coach` → **Poetry** for Python packages inside it
+- **Docker** for the user-code sandbox (and optionally Postgres + Redis in dev via `docker-compose.yml`)
+- **Postgres** is the only database
+
+**LLM**
+- **Ollama** (local) only. Suggested starter models: `qwen2.5-coder`, `deepseek-coder-v2`, `llama3.1` — user picks whichever fits their hardware.
+
+## Repository layout
+
+> Directories below will be fleshed out in later iterations. This is the **target** layout — it is intentionally documented up front so contributors (human and AI) align on conventions from day one.
+
+```
+coding_coach_2/
+├── README.md                  # this file
+├── AGENTS.md                  # generic coding-agent rules (Cursor, Windsurf, Claude, etc.)
+├── CLAUDE.md                  # Claude-Code-specific pointer (delegates to AGENTS.md)
+├── .editorconfig
+├── .gitignore
+├── environment.yml            # Conda env definition (`coding_coach`)
+├── pyproject.toml             # Poetry — Python dependencies
+├── docker-compose.yml         # Postgres + Redis (dev only, optional)
+│
+├── docs/
+│   ├── architecture.md        # component diagram + request flow
+│   ├── security.md            # sandbox threat model & hardening checklist
+│   ├── hint-ladder.md         # hint aggressiveness spec
+│   └── setup.md               # detailed local-dev walkthrough
+│
+├── backend/
+│   ├── app/
+│   │   ├── main.py            # FastAPI entrypoint
+│   │   ├── api/               # HTTP routers (auth, problems, sessions, hints, execute)
+│   │   ├── core/              # config, security, logging
+│   │   ├── db/                # SQLAlchemy base, session, models
+│   │   ├── schemas/           # Pydantic v2 request/response models
+│   │   ├── services/          # ollama_client, hint_service, validator, sandbox_runner
+│   │   ├── repos/             # repository-pattern data access
+│   │   └── cache/             # redis client & keying helpers
+│   ├── alembic/               # migrations
+│   ├── sandbox/               # Dockerfiles for exec containers (python, node, ...)
+│   └── tests/
+│
+├── frontend/
+│   ├── index.html
+│   ├── package.json
+│   ├── vite.config.ts
+│   ├── tailwind.config.ts
+│   ├── src/
+│   │   ├── main.tsx
+│   │   ├── App.tsx
+│   │   ├── routes/
+│   │   ├── components/        # Editor, HintPanel, ProblemPanel, ui/
+│   │   ├── features/          # auth, problems, sessions, hints
+│   │   ├── lib/               # api client, queryClient, zod schemas
+│   │   └── hooks/
+│   └── tests/
+│
+└── scripts/
+    ├── setup.sh               # one-shot: conda env + poetry install + npm install
+    └── dev.sh                 # run backend + frontend concurrently
+```
+
+## Local setup
+
+> Full walkthrough in [`docs/setup.md`](docs/setup.md). Short version below.
+
+**Prerequisites**
+- macOS / Linux (Windows via WSL2)
+- [Miniconda / Anaconda](https://docs.conda.io/)
+- [Poetry](https://python-poetry.org/)
+- [Docker Desktop](https://www.docker.com/) (running)
+- [Ollama](https://ollama.com/) running locally with at least one coding model pulled, e.g. `ollama pull qwen2.5-coder`
+- Node.js 20+ (via `nvm` or `fnm`)
+
+**Bootstrap (planned commands — implemented in later iterations)**
+
+```bash
+# 1. Create & activate the Conda environment
+conda env create -f environment.yml           # creates `coding_coach`
+conda activate coding_coach
+
+# 2. Install Python dependencies via Poetry (inside the Conda env)
+poetry install
+
+# 3. Start Postgres + Redis for dev
+docker compose up -d postgres redis
+
+# 4. Run DB migrations
+alembic upgrade head
+
+# 5. Frontend deps
+cd frontend && npm install && cd ..
+
+# 6. Run everything
+./scripts/dev.sh
+```
+
+## Recommended MCP servers for development
+
+Model Context Protocol (MCP) servers let your coding agent reach tools and data beyond file editing.
+The list below sticks to **free, local, and privacy-respecting** servers — consistent with CodeCoach's values.
+
+| MCP server | Why it helps here | Notes |
+|---|---|---|
+| **Postgres MCP** (`@modelcontextprotocol/server-postgres` or `crystaldba/postgres-mcp`) | Inspect schema, run read-only queries, verify migrations without leaving the agent. | Point it at the dev DB connection string from `docker-compose.yml`. |
+| **Filesystem MCP** (`@modelcontextprotocol/server-filesystem`) | Scoped read/write to the repo for agents that don't have native file tools. | Claude Code already has file tools — skip it there. |
+| **Git MCP** (`@modelcontextprotocol/server-git` or `cyanheads/git-mcp-server`) | Diff/log/blame from the agent — useful once the repo has history. | Read-only mode recommended. |
+| **Docker MCP** (e.g. `ckreiling/mcp-server-docker`) | Inspect containers, images, and logs while debugging the sandbox runner. | Keep it read-only; do **not** let the agent spawn containers autonomously. |
+| **Fetch MCP** (`@modelcontextprotocol/server-fetch`) | Pull a single URL's contents (docs pages) on demand. | Prefer over a generic "web search" — less surprise network traffic. |
+| **Context7 MCP** (`@upstash/context7-mcp`) | Fresh, version-pinned docs for FastAPI, SQLAlchemy, React, Vite, TanStack Query, etc. Cuts down on hallucinated APIs. | Free tier is sufficient. |
+| **Playwright MCP** (`@playwright/mcp` / `microsoft/playwright-mcp`) | Drive the frontend in a real browser for smoke-testing the editor + hint panel. | Useful once the UI exists. |
+| **Ollama MCP** (e.g. `rawveg/ollama-mcp` or community equivalents) | List local models, check that the model CodeCoach expects is actually pulled, warm it up. | Optional — a direct HTTP call works too. |
+
+**Explicitly avoided:** any MCP server that requires a paid API key, ships data to a third party, or proxies cloud LLMs.
+
+See [`docs/mcp.md`](docs/mcp.md) (to be added) for concrete config snippets once the list is locked in.
+
+## Roadmap
+
+1. **M0 — Scaffolding** *(this iteration: docs + rules only)*
+2. **M1 — Backend skeleton** — FastAPI app, Postgres + Alembic, health endpoint, settings, logging.
+3. **M2 — Auth + problems** — user model, JWT, problem CRUD, seed a handful of problems.
+4. **M3 — Ollama hint service** — client, hint ladder, aggressiveness knob, Redis-cached responses.
+5. **M4 — Sandbox runner** — validator + Docker execution with resource limits, result streaming.
+6. **M5 — Frontend shell** — Vite + Tailwind + routes, auth, problem browser, Monaco editor.
+7. **M6 — Coach UX** — hint panel, aggressiveness slider, session journal, run button wired to sandbox.
+8. **M7 — Spaced revisit + polish** — scheduled re-surfacing, keyboard shortcuts, a11y pass.
+
+## Contributing & agent rules
+
+- Human contributors: read [`docs/architecture.md`](docs/architecture.md) and [`docs/security.md`](docs/security.md) first.
+- Coding agents (Cursor, Windsurf, Claude Code, Aider, Cline, Codex-style, …): read **[`AGENTS.md`](AGENTS.md)** before making changes. It is the single source of truth for conventions, and overrides any conflicting default behavior.
