@@ -218,7 +218,9 @@ The list below sticks to **free, local, and privacy-respecting** servers — con
 
 **Explicitly avoided:** any MCP server that requires a paid API key, ships data to a third party, or proxies cloud LLMs.
 
-See [`docs/mcp.md`](docs/mcp.md) (to be added) for concrete config snippets once the list is locked in.
+See [`docs/mcp.md`](docs/mcp.md) for the current config. A project-scope
+[`.mcp.json`](.mcp.json) ships with Context7, Playwright, and Postgres wired up via
+`npx` — Claude Code will prompt to approve them on first load.
 
 ## Roadmap
 

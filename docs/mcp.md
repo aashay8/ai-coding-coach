@@ -66,8 +66,38 @@ is **free, local, and privacy-respecting** — consistent with CodeCoach's core 
 
 These would violate `AGENTS.md` §1.
 
-## Config snippets
+## What's wired up in this repo
 
-Exact JSON/TOML snippets depend on which agent you use (Claude Code, Cursor, etc.), so
-they aren't committed here. When you wire one up, keep the credentials in your
-agent-level config (e.g. `~/.claude/mcp.json`) — never in this repo.
+The repo ships with a project-scope **[`.mcp.json`](../.mcp.json)** containing the
+three servers that work out of the box via `npx` and require no paid account or
+global system changes:
+
+| Server | Purpose | First-run prep |
+|---|---|---|
+| `context7` | `@upstash/context7-mcp` — version-pinned library docs | none |
+| `playwright` | `@playwright/mcp` — drive a real browser for UI smoke-tests | `npx playwright install` once |
+| `postgres` | `@modelcontextprotocol/server-postgres` — read-only SQL introspection | `make up` (Postgres must be running) |
+
+Claude Code will prompt to approve each server the first time it sees `.mcp.json`.
+Review and accept.
+
+### Not included out of the box
+
+| Server | Why it's not in `.mcp.json` | Add it yourself by |
+|---|---|---|
+| Filesystem | Claude Code already has native Read/Edit/Write tools. | n/a |
+| Git MCP | Python server — needs `uv` installed (`brew install uv`). | `brew install uv`, then add `{ "command": "uvx", "args": ["mcp-server-git"] }` |
+| Fetch MCP | Same — needs `uv`. | `uv`, then `{ "command": "uvx", "args": ["mcp-server-fetch"] }` |
+| Docker MCP | No clearly-canonical community server; easy to install a bad one. | Pick one deliberately, e.g. `ckreiling/mcp-server-docker`, and add it read-only. |
+| Ollama MCP | Direct HTTP to `:11434` works; the community servers aren't materially better yet. | Optional; add if you need a "list / warm models" tool. |
+
+### Local overrides
+
+`.mcp.json` is committed, so **do not put credentials in it**. For personal tweaks
+(e.g. pointing Postgres at a different port, or adding servers that need secrets),
+use Claude Code's user-scope config (`~/.claude.json`) instead. User-scope config
+always wins over project-scope, so it's a safe override.
+
+If you change the DB user/password in `.env` / `docker-compose.yml`, update the
+connection string in `.mcp.json` to match — or switch to user-scope for that one
+server.
