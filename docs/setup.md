@@ -31,69 +31,69 @@ ollama pull deepseek-coder-v2:16b   # stronger, heavier
 ollama pull llama3.1:8b             # general purpose fallback
 ```
 
-## 2. Create the Conda environment
+## 2. One-shot bootstrap
 
 ```bash
-conda env create -f environment.yml    # creates `coding_coach`
+./scripts/setup.sh
+```
+
+This will:
+1. Create (or update) the Conda env `coding_coach` from `environment.yml`.
+2. Activate it and `poetry install` backend deps (FastAPI, SQLAlchemy 2.0, asyncpg,
+   Alembic, Pydantic v2, Docker SDK, httpx, Redis, JWT, pytest, ruff, mypy).
+3. Install pre-commit git hooks (`ruff`, `mypy`, `gitleaks`, whitespace/YAML/TOML).
+4. If `frontend/package.json` exists, run `npm install` there.
+5. Copy `.env.example` → `.env` (edit it to taste; it's git-ignored).
+
+Everything below is also reachable via `make <target>` — run `make help` for the list.
+
+## 3. Manual steps (if you skipped `setup.sh`)
+
+```bash
+conda env create -f environment.yml       # creates `coding_coach`
 conda activate coding_coach
-```
-
-The env file pins **Python 3.11** and Poetry. All other Python deps come from Poetry so
-they can be diff-reviewed in `pyproject.toml` / `poetry.lock`.
-
-## 3. Install backend dependencies
-
-```bash
 poetry install
+poetry run pre-commit install
+cp .env.example .env
 ```
-
-This installs FastAPI, SQLAlchemy 2.0, asyncpg, Alembic, Pydantic v2, the Docker SDK,
-the Ollama client, Redis client, pytest, ruff, and mypy. See `pyproject.toml` for the
-pinned list.
 
 ## 4. Start Postgres + Redis for development
 
 ```bash
-docker compose up -d postgres redis
+make up            # docker compose up -d postgres redis
 ```
 
 The compose file is dev-only. In a real deployment you'd point at managed services, but
 for CodeCoach's "runs entirely on your laptop" goal, dev compose is fine.
 
-Default credentials are generated on first boot and written to `.env.local` (git-ignored).
-
-## 5. Run migrations
+## 5. Run migrations (once the backend exists)
 
 ```bash
-alembic upgrade head
+make migrate       # alembic upgrade head
 ```
 
 ## 6. Install frontend dependencies
 
 ```bash
-cd frontend
-npm install
-cd ..
+cd frontend && npm install && cd ..
 ```
+(Skipped automatically by `setup.sh` until the frontend is scaffolded in M5.)
 
 ## 7. Run everything
 
-Simplest path:
-
 ```bash
-./scripts/dev.sh
+make dev           # ./scripts/dev.sh — backend + frontend with live reload
 ```
 
-This starts the FastAPI backend with auto-reload **and** the Vite dev server, piping
-both logs to the terminal. Kill with `Ctrl-C` — the script traps signals and shuts down
-both processes.
+The script starts whichever of `backend/` and `frontend/` is scaffolded. Kill with
+`Ctrl-C`; both child processes are cleaned up via a trap.
 
 Manual path (two terminals):
 
 ```bash
 # terminal 1
 conda activate coding_coach
-uvicorn app.main:app --reload --port 8000
+cd backend && poetry run uvicorn app.main:app --reload --port 8000
 
 # terminal 2
 cd frontend && npm run dev
@@ -114,20 +114,18 @@ clear error message pointing back to this doc.
 ## 9. Day-to-day
 
 ```bash
-# format + lint
-poetry run ruff check --fix backend
-poetry run ruff format backend
-poetry run mypy backend/app
-cd frontend && npm run lint && npm run typecheck
+make format            # ruff --fix + ruff format
+make lint              # ruff check + format --check
+make typecheck         # mypy strict
+make test              # pytest
+make test-cov          # pytest with coverage
+make check             # lint + typecheck + test — same as CI
 
-# tests
-poetry run pytest
-cd frontend && npm run test
-
-# make a migration
-alembic revision --autogenerate -m "add hint event table"
-alembic upgrade head
+make revision m="add hint event table"
+make migrate
 ```
+
+Frontend equivalents (once scaffolded): `npm run lint`, `npm run typecheck`, `npm test`.
 
 ## Troubleshooting
 

@@ -1,0 +1,7 @@
+name: coding_coach
+channels:
+  - conda-forge
+dependencies:
+  - python=3.11
+  - pip
+  - poetry>=1.8,<2.0

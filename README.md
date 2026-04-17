@@ -105,9 +105,16 @@ coding_coach_2/
 ├── CLAUDE.md                  # Claude-Code-specific pointer (delegates to AGENTS.md)
 ├── .editorconfig
 ├── .gitignore
+├── Makefile                   # standardized dev commands (`make help`)
 ├── environment.yml            # Conda env definition (`coding_coach`)
-├── pyproject.toml             # Poetry — Python dependencies
-├── docker-compose.yml         # Postgres + Redis (dev only, optional)
+├── pyproject.toml             # Poetry deps + ruff/mypy/pytest/coverage config
+├── .pre-commit-config.yaml    # pre-commit hooks (ruff, mypy, gitleaks, hygiene)
+├── .env.example               # documented environment variables
+├── docker-compose.yml         # Postgres + Redis (dev services only)
+├── .github/
+│   ├── workflows/ci.yml       # lint + typecheck + tests on PR / push
+│   ├── dependabot.yml         # grouped weekly dep updates
+│   └── PULL_REQUEST_TEMPLATE.md
 │
 ├── docs/
 │   ├── architecture.md        # component diagram + request flow
@@ -161,28 +168,37 @@ coding_coach_2/
 - [Ollama](https://ollama.com/) running locally with at least one coding model pulled, e.g. `ollama pull qwen2.5-coder`
 - Node.js 20+ (via `nvm` or `fnm`)
 
-**Bootstrap (planned commands — implemented in later iterations)**
+**Bootstrap**
 
 ```bash
-# 1. Create & activate the Conda environment
-conda env create -f environment.yml           # creates `coding_coach`
-conda activate coding_coach
+# One-shot: creates the Conda env, installs Poetry deps, installs pre-commit hooks,
+# copies .env.example → .env. Idempotent — safe to re-run.
+./scripts/setup.sh
 
-# 2. Install Python dependencies via Poetry (inside the Conda env)
-poetry install
+# Start dev services (Postgres + Redis)
+make up
 
-# 3. Start Postgres + Redis for dev
-docker compose up -d postgres redis
+# Run migrations (works once the backend is scaffolded in M1)
+make migrate
 
-# 4. Run DB migrations
-alembic upgrade head
-
-# 5. Frontend deps
-cd frontend && npm install && cd ..
-
-# 6. Run everything
-./scripts/dev.sh
+# Run backend + frontend with live reload
+make dev
 ```
+
+**Common Make targets**
+
+| Target | What it does |
+|---|---|
+| `make install` | `poetry install` + (if present) `npm install` in `frontend/` |
+| `make up` / `make down` | Start / stop dev Postgres + Redis |
+| `make migrate` | `alembic upgrade head` |
+| `make lint` / `make format` | Ruff lint / auto-fix + format |
+| `make typecheck` | `mypy` on `backend/app` |
+| `make test` / `make test-cov` | Pytest (+ coverage) |
+| `make check` | `lint` + `typecheck` + `test` — same as CI |
+| `make dev` | Run backend + frontend (if scaffolded) with reload |
+
+`make help` lists all targets.
 
 ## Recommended MCP servers for development
 
