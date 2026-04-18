@@ -38,6 +38,9 @@ repos:
           - pydantic-settings>=2.5
           - types-passlib
           - sqlalchemy[asyncio]>=2.0
+          - fastapi>=0.115
+          - httpx>=0.27
+          - redis>=5.0
         args: [--config-file=pyproject.toml]
 
   - repo: https://github.com/gitleaks/gitleaks
