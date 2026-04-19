@@ -90,16 +90,43 @@ Nothing leaves the machine.
 
 Every step above logs to the session journal so the learner can review their run history.
 
-## Data model (first pass)
+## Data model
 
-- `User(id, email, password_hash, created_at)`
-- `Problem(id, slug, title, difficulty, tags[], statement_md, starter_code{lang→str}, test_harness{lang→str}, hidden_tests_json)`
-- `Session(id, user_id, problem_id, started_at, last_activity_at, status)`
-- `Attempt(id, session_id, code, language, submitted_at)`
-- `RunResult(id, attempt_id, passed, failed, duration_ms, stdout, stderr, per_test_json)`
-- `HintEvent(id, session_id, level, aggressiveness, prompt_hash, response_md, created_at)`
+Tables that exist today (after M2):
+
+- `User(id, email, password_hash, is_active, is_admin, created_at, updated_at)`
+  — local email+password auth; `email` is lowercased on insert and uniquely
+  indexed; passwords are bcrypt hashes via `app.core.security`.
+- `Problem(id, slug, title, difficulty, description, tags[], starter_code{lang→str},
+  test_cases[], created_at, updated_at)` — `difficulty` is a Postgres enum
+  (`easy` / `medium` / `hard`); `tags`, `starter_code`, and `test_cases` are
+  `jsonb`. **`test_cases` is never returned by the public API** — it exists for
+  the M4 sandbox runner only.
+
+Planned for later milestones:
+
+- `Session(id, user_id, problem_id, started_at, last_activity_at, status)` (M6)
+- `Attempt(id, session_id, code, language, submitted_at)` (M4/M6)
+- `RunResult(id, attempt_id, passed, failed, duration_ms, stdout, stderr, per_test_json)` (M4)
+- `HintEvent(id, session_id, level, aggressiveness, prompt_hash, response_md, created_at)` (M3)
 
 Migrations are owned by Alembic. There is no ad-hoc `CREATE TABLE` anywhere else.
+
+## Auth (as of M2)
+
+Local email+password → JWT HS256. The backend is the only token issuer and
+verifier — there is no SSO, no OAuth provider, no "sign in with Google", by
+design.
+
+- `POST /auth/register` — creates a user. Rejects duplicates (409).
+- `POST /auth/token` — OAuth2 password-grant shape (`username` = email,
+  `password` = password). Returns a bearer JWT. Identical 401 for unknown
+  email and wrong password.
+- `GET  /auth/me` — echoes the current user; frontend uses this to validate
+  a stored token at startup.
+- `GET  /problems`, `GET /problems/{slug}` — require a bearer token.
+- `POST /problems` — admin-only (`is_admin=true`). Used by the seed script
+  and a future admin UI; the learner frontend never calls it.
 
 ## What lives where — quick reference
 

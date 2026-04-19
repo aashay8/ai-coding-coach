@@ -224,9 +224,9 @@ See [`docs/mcp.md`](docs/mcp.md) for the current config. A project-scope
 
 ## Roadmap
 
-1. **M0 — Scaffolding** *(this iteration: docs + rules only)*
-2. **M1 — Backend skeleton** — FastAPI app, Postgres + Alembic, health endpoint, settings, logging.
-3. **M2 — Auth + problems** — user model, JWT, problem CRUD, seed a handful of problems.
+1. **M0 — Scaffolding** ✅ — docs + rules only.
+2. **M1 — Backend skeleton** ✅ — FastAPI app factory, Pydantic settings, JSON logging, async SQLAlchemy session, `GET /health` (DB + Redis + Ollama status), Alembic async plumbing, testcontainer-backed test suite.
+3. **M2 — Auth + problems** ✅ — `User` / `Problem` models, initial Alembic migration, bcrypt password hashing, HS256 JWT, `/auth/register` + `/auth/token` + `/auth/me`, `/problems` list/detail (authed) + admin-only create, and a seed script (`scripts/seed_problems.py`) that idempotently loads a starter problem set.
 4. **M3 — Ollama hint service** — client, hint ladder, aggressiveness knob, Redis-cached responses.
 5. **M4 — Sandbox runner** — validator + Docker execution with resource limits, result streaming.
 6. **M5 — Frontend shell** — Vite + Tailwind + routes, auth, problem browser, Monaco editor.

@@ -66,11 +66,32 @@ make up            # docker compose up -d postgres redis
 The compose file is dev-only. In a real deployment you'd point at managed services, but
 for CodeCoach's "runs entirely on your laptop" goal, dev compose is fine.
 
-## 5. Run migrations (once the backend exists)
+## 5. Run migrations
 
 ```bash
 make migrate       # alembic upgrade head
 ```
+
+`alembic.ini` lives at the repo root; `script_location = backend/alembic` points at the
+migration scripts. The M2 initial migration (`20260418_0001_initial.py`) creates the
+`users` and `problems` tables plus the `difficulty` enum. New revisions are created
+with:
+
+```bash
+make revision m="add hint event table"
+```
+
+## 5.a Seed the starter problem set
+
+```bash
+poetry run python scripts/seed_problems.py
+```
+
+Idempotent: re-running upserts by slug instead of creating duplicates. The seed
+is the normal way to promote a user to admin in dev too — register a user with
+the email you want, then manually `UPDATE users SET is_admin = true WHERE
+email = '...'` (there is no admin-promotion endpoint on purpose; admin state is
+an operator concern).
 
 ## 6. Install frontend dependencies
 
