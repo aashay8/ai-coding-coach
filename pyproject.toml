@@ -15,13 +15,17 @@ uvicorn = { extras = ["standard"], version = "^0.30.0" }
 sqlalchemy = { extras = ["asyncio"], version = "^2.0.32" }
 asyncpg = "^0.30.0"
 alembic = "^1.13.2"
-pydantic = "^2.9.0"
+pydantic = { extras = ["email"], version = "^2.9.0" }
 pydantic-settings = "^2.5.0"
 httpx = "^0.27.2"
 redis = "^5.0.8"
 docker = "^7.1.0"
 python-jose = { extras = ["cryptography"], version = "^3.3.0" }
 passlib = { extras = ["bcrypt"], version = "^1.7.4" }
+# passlib 1.7.4's bcrypt backend probes `bcrypt.__about__` at import time;
+# bcrypt >= 4.1 removed that attribute AND enforces the 72-byte limit. Pin to
+# 4.0.x until passlib ships a fix (or we switch to argon2).
+bcrypt = "~4.0.1"
 python-multipart = "^0.0.9"
 
 [tool.poetry.group.dev.dependencies]
@@ -130,6 +134,10 @@ warn_required_dynamic_aliases = true
 [tool.pytest.ini_options]
 minversion = "8.0"
 asyncio_mode = "auto"
+# Module-scoped async fixtures (PostgresContainer, eager engine) must share
+# the same event loop as the tests that consume them, or asyncpg connections
+# get bound to a dead loop and "Event loop is closed" exceptions surface.
+asyncio_default_fixture_loop_scope = "module"
 testpaths = ["backend/tests"]
 pythonpath = ["backend"]
 addopts = [
