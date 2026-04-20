@@ -1,5 +1,10 @@
 from __future__ import annotations
 
+# /health — fan-out reachability probe for the three things we can't run
+# without: Postgres, Redis, Ollama. Stays at the URL root (not /api/v1/)
+# because probes shouldn't care about the API version. Always returns 200
+# so an uptime monitor can alert on individual fields rather than the
+# endpoint being down.
 import asyncio
 import logging
 from collections.abc import Awaitable

@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+# Single-line JSON logs on stdout — fine for local dev and for any future
+# container runtime that ingests stdout (Loki, Cloud Logging, etc.). No file
+# handlers, no rotation: those are deployment concerns, not app concerns.
 import json
 import logging
 import sys

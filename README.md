@@ -14,18 +14,46 @@ and run your solution inside an **isolated Docker sandbox** — never on the hos
 
 ## Table of contents
 
-- [Features (planned)](#features-planned)
+- [Status snapshot](#status-snapshot)
+- [Features (full vision)](#features-full-vision)
 - [Architecture at a glance](#architecture-at-a-glance)
 - [Tech stack](#tech-stack)
 - [Repository layout](#repository-layout)
 - [Local setup](#local-setup)
+- [API reference](#api-reference)
 - [Recommended MCP servers for development](#recommended-mcp-servers-for-development)
 - [Roadmap](#roadmap)
 - [Contributing & agent rules](#contributing--agent-rules)
 
 ---
 
-## Features (planned)
+## Status snapshot
+
+Milestones M0–M5 + M3 are **implemented and runnable locally**. See the
+[Roadmap](#roadmap) for what's next.
+
+What works today:
+- **Local email+password auth** (`/api/v1/auth/*`), JWT bearer, auto-logout on 401.
+- **Problem library** — 6 seeded problems (two-sum, valid-parentheses,
+  reverse-linked-list, longest-substring-without-repeating-characters,
+  number-of-islands, climbing-stairs) with markdown descriptions (problem /
+  examples / constraints) and hidden test cases.
+- **LeetCode-style browser + editor** — list + filter + split-pane detail
+  page, Monaco editor, Tailwind + typography-rendered markdown.
+- **Sandboxed Run** — `POST /api/v1/problems/{slug}/run` executes the learner's
+  code in a non-root, network-less, CPU/memory/time-capped Docker container.
+- **Hint service (M3)** — `POST /api/v1/sessions` + `POST /api/v1/sessions/{id}/hint`
+  walk a 6-level ladder (silent → full explanation) against a local Ollama model,
+  with an aggressiveness knob and Redis-cached responses keyed by
+  `sha256(problem_id, normalized_code, aggressiveness, level)`.
+
+What's still planned:
+- **Frontend hint panel** — backend is live; the UI button + aggressiveness
+  picker are the next piece.
+- **Session journal** — persist each hint/run per session.
+- **Spaced revisit** — resurface problems the learner struggled on.
+
+## Features (full vision)
 
 - **Problem library** — curated interview-style problems (arrays, strings, graphs, DP, system-design-lite, …) with difficulty, tags, and hidden test cases.
 - **In-browser editor** — Monaco-powered editor with syntax highlighting, multi-language starter templates, and autosave.
@@ -265,15 +293,23 @@ See [`docs/mcp.md`](docs/mcp.md) for the current config. A project-scope
 [`.mcp.json`](.mcp.json) ships with Context7, Playwright, and Postgres wired up via
 `npx` — Claude Code will prompt to approve them on first load.
 
+## API reference
+
+- Live Swagger UI — <http://localhost:8000/docs> (when `make dev` is running).
+- Committed OpenAPI spec — [`docs/openapi.json`](docs/openapi.json). Regenerate with
+  `poetry run python scripts/export_openapi.py`.
+- Human-friendly overview — [`docs/api.md`](docs/api.md).
+- All learner-facing routes mount under `/api/v1/*`. `/health` stays at the root.
+
 ## Roadmap
 
 1. **M0 — Scaffolding** ✅ — docs + rules only.
 2. **M1 — Backend skeleton** ✅ — FastAPI app factory, Pydantic settings, JSON logging, async SQLAlchemy session, `GET /health` (DB + Redis + Ollama status), Alembic async plumbing, testcontainer-backed test suite.
 3. **M2 — Auth + problems** ✅ — `User` / `Problem` models, initial Alembic migration, bcrypt password hashing, HS256 JWT, `/auth/register` + `/auth/token` + `/auth/me`, `/problems` list/detail (authed) + admin-only create, and a seed script (`scripts/seed_problems.py`) that idempotently loads a starter problem set.
-4. **M3 — Ollama hint service** — client, hint ladder, aggressiveness knob, Redis-cached responses.
+4. **M3 — Ollama hint service** ✅ — `OllamaClient`, 6-level hint ladder, `subtle`/`balanced`/`explicit` aggressiveness, Redis-cached responses, `POST /api/v1/sessions` + `POST /api/v1/sessions/{id}/hint`. Frontend hint panel lands in M6.
 5. **M4 — Sandbox runner** ✅ — AST validator + Docker execution with non-root user, `--network none`, read-only FS, CPU/memory/PIDs/wall-clock caps; `POST /problems/{slug}/run` returns per-test results. Build the image once via `make sandbox-image`.
-6. **M5 — Frontend shell** ✅ *(core flow)* — Vite + React + TS scaffold, Tailwind, TanStack Query, login/register, `/problems` browser (filter by difficulty/tag), and `/problems/:slug` LeetCode-style split pane with Monaco editor + Run button + per-test results. Polish (shadcn/ui, markdown rendering, keyboard shortcuts) deferred.
-7. **M6 — Coach UX** — hint panel, aggressiveness slider, session journal, run button wired to sandbox.
+6. **M5 — Frontend shell** ✅ — Vite + React + TS scaffold, Tailwind (with `@tailwindcss/typography` for markdown descriptions), TanStack Query, login/register, `/problems` browser (filter by difficulty/tag), and `/problems/:slug` LeetCode-style split pane with Monaco editor + Run button + per-test results. 401s auto-redirect to `/login`.
+7. **M6 — Coach UX** — hint panel, aggressiveness slider, session journal, "Get hint" button wired to the M3 backend.
 8. **M7 — Spaced revisit + polish** — scheduled re-surfacing, keyboard shortcuts, a11y pass.
 
 ## Contributing & agent rules

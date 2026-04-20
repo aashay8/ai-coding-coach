@@ -1,5 +1,9 @@
 from __future__ import annotations
 
+# Async SQLAlchemy engine / session plumbing. The engine and sessionmaker are
+# built once by create_app() and pinned to app.state; this module's helpers
+# are deliberately small so tests can construct their own engine against a
+# testcontainer Postgres without touching global state.
 from collections.abc import AsyncGenerator
 
 from fastapi import Request
