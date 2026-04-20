@@ -16,8 +16,9 @@ from app.db.session import get_db
 from app.repos.user import UserRepo
 
 # tokenUrl is purely for Swagger UI — the real endpoint path must match the
-# auth router's prefix + path ("/auth/token").
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/token")
+# auth router's prefix + path. All API routers mount under /api/v1 in main.py
+# (see comment there), so the token endpoint lives at /api/v1/auth/token.
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/token")
 
 
 def get_settings_dep(request: Request) -> Settings:

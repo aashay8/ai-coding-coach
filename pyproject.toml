@@ -37,6 +37,7 @@ mypy = "^1.11.2"
 pre-commit = "^3.8.0"
 types-passlib = "^1.7.7"
 testcontainers = { extras = ["postgres"], version = "^4.8.1" }
+fakeredis = "^2.35.0"
 
 [build-system]
 requires = ["poetry-core>=1.8.0"]
@@ -120,7 +121,7 @@ disallow_untyped_defs = false
 disallow_incomplete_defs = false
 
 [[tool.mypy.overrides]]
-module = ["docker.*", "jose.*", "passlib.*", "testcontainers.*", "redis.*", "requests.*"]
+module = ["docker.*", "jose.*", "passlib.*", "testcontainers.*", "redis.*", "requests.*", "fakeredis.*"]
 ignore_missing_imports = true
 
 [tool.pydantic-mypy]

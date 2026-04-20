@@ -2,7 +2,15 @@
 // surfaces `{ detail: "..." }` errors from FastAPI as thrown ApiError, and
 // returns parsed JSON. Deliberately small — once the app grows past auth we
 // can swap this for TanStack Query + Zod.
+//
+// This module is the ONLY place in the SPA that knows HTTP paths exist. Pages
+// call `api.xxx()` and stay transport-agnostic — a future swap to GraphQL,
+// tRPC, or a code-generated OpenAPI client only rewrites this file.
 
+// Version the API surface so v1 and v2 can coexist during any future
+// migration. Keep the constant in one place so bumping it is a one-line
+// change (and so grep for "/api/v" finds it).
+const API_BASE = "/api/v1";
 const TOKEN_KEY = "codecoach.token";
 
 export type User = {
@@ -94,7 +102,7 @@ async function request<T>(
     if (t) headers.set("Authorization", `Bearer ${t}`);
   }
 
-  const res = await fetch(path, { ...init, headers });
+  const res = await fetch(`${API_BASE}${path}`, { ...init, headers });
   if (!res.ok) {
     // FastAPI validation errors come back as {detail: [...]}; keep it simple
     // and stringify so the form can show *something* meaningful.
@@ -105,6 +113,16 @@ async function request<T>(
       else if (body.detail) detail = JSON.stringify(body.detail);
     } catch {
       // body wasn't JSON — fall back to statusText
+    }
+    // A 401 on an authed call means the token expired mid-session. Drop it
+    // and bounce to /login — the useAuth bootstrap re-runs on a fresh load
+    // and the router's auth gate takes over from there. Skip when caller
+    // opted out of auth (login/register don't have a token yet).
+    if (res.status === 401 && init.auth !== false) {
+      tokenStore.clear();
+      if (typeof window !== "undefined" && window.location.pathname !== "/login") {
+        window.location.assign("/login");
+      }
     }
     throw new ApiError(res.status, detail);
   }

@@ -1,16 +1,17 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
-// Dev server proxies backend routes so the React app can use relative URLs
-// (no hardcoded http://localhost:8000 scattered through the code, and CORS
-// never has to enter the picture in development).
+// The backend mounts every API route under /api/* (see backend/app/main.py).
+// That namespace is reserved for the server, so direct browser navigation to
+// any React route — including /problems/:slug — hits Vite, loads index.html,
+// and the router handles auth-gating and redirects. /health is at the root
+// by ops convention.
 export default defineConfig({
   plugins: [react()],
   server: {
     port: 5173,
     proxy: {
-      "/auth": "http://localhost:8000",
-      "/problems": "http://localhost:8000",
+      "/api": "http://localhost:8000",
       "/health": "http://localhost:8000",
     },
   },

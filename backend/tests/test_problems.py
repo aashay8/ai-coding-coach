@@ -32,10 +32,10 @@ async def _register_and_login(
     email: str,
     password: str = "sup3r-secret-pw",  # noqa: S107
 ) -> str:
-    reg = await client.post("/auth/register", json={"email": email, "password": password})
+    reg = await client.post("/api/v1/auth/register", json={"email": email, "password": password})
     assert reg.status_code in (201, 409)
     tok = await client.post(
-        "/auth/token",
+        "/api/v1/auth/token",
         data={"username": email, "password": password},
     )
     assert tok.status_code == 200, tok.text
@@ -57,7 +57,7 @@ def _problem_payload(slug: str = "sample-problem") -> dict[str, Any]:
 
 @pytest.mark.integration
 async def test_list_problems_requires_auth(app_client: AsyncClient) -> None:
-    resp = await app_client.get("/problems")
+    resp = await app_client.get("/api/v1/problems")
     assert resp.status_code == 401
 
 
@@ -65,7 +65,7 @@ async def test_list_problems_requires_auth(app_client: AsyncClient) -> None:
 async def test_non_admin_cannot_create_problem(app_client: AsyncClient) -> None:
     token = await _register_and_login(app_client, "learner1@example.com")
     resp = await app_client.post(
-        "/problems",
+        "/api/v1/problems",
         json=_problem_payload("learner-cannot-create"),
         headers={"Authorization": f"Bearer {token}"},
     )
@@ -85,7 +85,7 @@ async def test_admin_can_create_and_learner_can_read(
     # Admin creates a problem.
     slug = "admin-created-problem"
     create_resp = await app_client.post(
-        "/problems",
+        "/api/v1/problems",
         json=_problem_payload(slug),
         headers={"Authorization": f"Bearer {admin_token}"},
     )
@@ -98,7 +98,7 @@ async def test_admin_can_create_and_learner_can_read(
     # A plain learner can read the problem.
     learner_token = await _register_and_login(app_client, "learner2@example.com")
     detail = await app_client.get(
-        f"/problems/{slug}",
+        f"/api/v1/problems/{slug}",
         headers={"Authorization": f"Bearer {learner_token}"},
     )
     assert detail.status_code == 200
@@ -106,7 +106,7 @@ async def test_admin_can_create_and_learner_can_read(
     assert "test_cases" not in detail.json()
 
     listing = await app_client.get(
-        "/problems",
+        "/api/v1/problems",
         headers={"Authorization": f"Bearer {learner_token}"},
     )
     assert listing.status_code == 200
@@ -126,13 +126,13 @@ async def test_create_duplicate_slug_conflicts(
 
     payload = _problem_payload("dup-slug")
     first = await app_client.post(
-        "/problems",
+        "/api/v1/problems",
         json=payload,
         headers={"Authorization": f"Bearer {token}"},
     )
     assert first.status_code == 201
     dup = await app_client.post(
-        "/problems",
+        "/api/v1/problems",
         json=payload,
         headers={"Authorization": f"Bearer {token}"},
     )
@@ -143,7 +143,7 @@ async def test_create_duplicate_slug_conflicts(
 async def test_get_unknown_slug_returns_404(app_client: AsyncClient) -> None:
     token = await _register_and_login(app_client, "learner3@example.com")
     resp = await app_client.get(
-        "/problems/does-not-exist",
+        "/api/v1/problems/does-not-exist",
         headers={"Authorization": f"Bearer {token}"},
     )
     assert resp.status_code == 404
@@ -168,7 +168,7 @@ async def test_filter_by_difficulty_and_tag(
         payload["difficulty"] = difficulty
         payload["tags"] = tags
         r = await app_client.post(
-            "/problems",
+            "/api/v1/problems",
             json=payload,
             headers={"Authorization": f"Bearer {token}"},
         )
@@ -176,7 +176,7 @@ async def test_filter_by_difficulty_and_tag(
 
     learner_token = await _register_and_login(app_client, "learner4@example.com")
     resp = await app_client.get(
-        "/problems",
+        "/api/v1/problems",
         params={"difficulty": "easy", "tag": "alpha"},
         headers={"Authorization": f"Bearer {learner_token}"},
     )
