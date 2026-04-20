@@ -1,0 +1,54 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(//Users/**/.ssh/**)",
+      "Read(//Users/**/.aws/**)",
+      "Read(//Users/**/.gnupg/**)",
+      "Read(//Users/**/.env)",
+      "Read(//etc/**)",
+      "Edit(//**)",
+      "Write(//**)"
+    ],
+    "allow": [
+      "Read(./**)",
+      "Edit(./**)",
+      "Write(./**)",
+      "Read(//Users/aashay.gupta/.claude/projects/**)",
+      "Edit(//Users/aashay.gupta/.claude/projects/**)",
+      "Write(//Users/aashay.gupta/.claude/projects/**)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard-bash.sh\""
+          }
+        ]
+      },
+      {
+        "matcher": "Edit|Write|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard-paths.sh\""
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/lint-on-stop.sh\""
+          }
+        ]
+      }
+    ]
+  }
+}

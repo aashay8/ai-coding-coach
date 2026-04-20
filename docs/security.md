@@ -111,3 +111,54 @@ output as **untrusted text**:
 
 If you find yourself writing code that contradicts this list, stop and re-read
 [`../AGENTS.md`](../AGENTS.md) §1.
+
+## Claude Code operator hardening
+
+The rules above protect the host from **learner-submitted code**. This section
+protects the host from a **Claude Code session going wrong** — prompt injection
+via untrusted input, a stray `rm -rf`, or a prompt that tricks the agent into
+reading `~/.ssh/`. Configured in `.claude/` and committed to the repo so anyone
+who clones inherits the same guardrails.
+
+### What's wired today
+
+| Layer | Mechanism | File |
+|---|---|---|
+| Destructive-command block | `PreToolUse` hook on `Bash` | `.claude/hooks/guard-bash.sh` |
+| Out-of-tree write block | `PreToolUse` hook on `Edit`/`Write`/`NotebookEdit` | `.claude/hooks/guard-paths.sh` |
+| Lint gate before turn end | `Stop` hook runs `ruff` + `tsc --noEmit` on changed files | `.claude/hooks/lint-on-stop.sh` |
+| Path allowlist for file tools | `permissions.allow` / `permissions.deny` globs | `.claude/settings.json` |
+
+The bash guard blocks `rm -rf /`, `git reset --hard`, `git push --force`, hook
+bypasses (`--no-verify`), `docker system prune -a`, and destructive SQL —
+unless the user explicitly reissues the command themselves. The path guard
+resolves symlinks and denies any `Edit`/`Write` that resolves outside
+`$CLAUDE_PROJECT_DIR` or the auto-memory directory.
+
+### What's NOT wired yet — macOS Seatbelt sandbox
+
+Claude Code supports OS-level sandboxing via macOS Seatbelt (`/sandbox` command
+or `sandbox` block in `settings.json`). This is strictly stronger than the
+application-level hooks above because it enforces at the syscall layer — a
+prompt-injected Bash subprocess cannot escape. Scope: **Bash subprocesses only**
+(not `Read`/`Edit`/`Write`, which remain governed by `permissions`).
+
+Deferred because setup needs a short iteration loop (approving domains and
+paths as commands hit them the first time). See "How to resume" below.
+
+### How to resume the macOS sandbox setup
+
+When ready, prompt Claude Code with:
+
+> Resume the macOS Seatbelt sandbox setup from `docs/security.md` "Claude Code
+> operator hardening". Add a `sandbox` block to `.claude/settings.json` with:
+> `enabled: true`, `autoAllow: true`, `excludedCommands: ["docker *"]` (our
+> learner-code runner is incompatible with the sandbox),
+> `filesystem.allowWrite: ["~/.claude/projects"]` (memory dir),
+> `filesystem.denyRead: ["~/.ssh", "~/.aws", "~/.gnupg"]`, and
+> `network.allowedDomains: ["localhost", "127.0.0.1", "pypi.org",
+> "files.pythonhosted.org", "registry.npmjs.org"]`. Then smoke-test by running
+> `poetry install`, `pytest`, and one `docker run` learner-code execution;
+> iterate the allowlist on anything that trips. Reference:
+> https://code.claude.com/docs/en/sandboxing. Keep the existing hooks and
+> `permissions` rules — sandbox is additive.
