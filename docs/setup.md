@@ -66,6 +66,13 @@ make up            # docker compose up -d postgres redis
 The compose file is dev-only. In a real deployment you'd point at managed services, but
 for CodeCoach's "runs entirely on your laptop" goal, dev compose is fine.
 
+**Data persistence.** Both services bind-mount to `./data/postgres` and `./data/redis`
+(git-ignored). `docker compose down` keeps the data; `docker compose down` followed by
+`rm -rf data/postgres data/redis` wipes it. Do that when you change
+`POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_DB` in `.env` — Postgres refuses to
+boot against a data directory that was initialized with a different role. Changing
+just the host-side port (`POSTGRES_PORT`) doesn't require a wipe.
+
 ## 5. Run migrations
 
 ```bash
@@ -122,12 +129,33 @@ cd frontend && npm run dev
 
 Open http://localhost:5173.
 
+### 7.a PM2 (optional)
+
+If you'd rather manage both processes from one terminal:
+
+```bash
+npm install -g pm2
+conda activate coding_coach          # PM2 inherits PATH — required
+pm2 start ecosystem.config.cjs
+pm2 logs                             # tail both
+pm2 restart codecoach-backend        # bounce one after `poetry add`
+pm2 stop all && pm2 delete all       # tear down
+```
+
+PM2 only manages the backend (uvicorn) and frontend (vite). Postgres, Redis, and Ollama
+are out of scope — those live in `docker compose` or on the system. File watching is
+handled by uvicorn `--reload` and Vite HMR, so PM2's own `watch` flag is intentionally
+off in the config to avoid double-reload storms.
+
 ## 8. Build sandbox base images (one-time)
 
 ```bash
-docker build -t codecoach-sandbox-python:latest -f backend/sandbox/python.Dockerfile backend/sandbox/
+make sandbox-image      # docker build -f backend/sandbox/python.Dockerfile -t codecoach-sandbox-python:latest backend/sandbox
 # add more languages as they are implemented
 ```
+
+Rebuild whenever `backend/sandbox/python.Dockerfile` or `backend/sandbox/runner.py`
+changes — the runner and harness are baked into the image.
 
 The runner refuses to execute code if the required sandbox image is missing, with a
 clear error message pointing back to this doc.

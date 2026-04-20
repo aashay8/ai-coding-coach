@@ -69,26 +69,49 @@ Nothing leaves the machine.
 
 ## Request flow: "run my code"
 
-1. User clicks **Run**. The client POSTs to `/api/sessions/{id}/execute` with the code
-   and the problem id (which determines test cases).
-2. `Validator` performs a cheap AST / regex check (no host side effects, reasonable
-   size, forbidden imports). **This is defense in depth, not the trust boundary.**
-3. `SandboxRunner`:
-   - picks the right base image (e.g. `codecoach-sandbox-python:latest`),
-   - creates a per-run temp dir on the host and mounts it as a writable `/work`,
-   - launches a container with:
-     - `network_disabled=True`
-     - `read_only=True` with a small tmpfs at `/tmp`
-     - `mem_limit="256m"`, `nano_cpus=1_000_000_000` (1 vCPU), `pids_limit=64`
-     - `user="1000:1000"` (non-root)
-     - wall-clock timeout (e.g. 10 s) enforced by the runner,
-     - `auto_remove=True`,
-   - writes the user's code + the hidden test harness into the temp dir,
-   - streams stdout/stderr back over WebSocket / SSE,
-   - parses the harness's JSON result and returns `(passed, failed, per-test output)`.
-4. The per-run temp dir is removed. The container is `--rm`'d.
+As of M4 the run endpoint is **stateless** — it returns per-test results to the
+caller but does not persist `RunResult` rows. Persistence lands with the
+`Session` model in M6.
 
-Every step above logs to the session journal so the learner can review their run history.
+1. User clicks **Run**. The client POSTs to `POST /problems/{slug}/run` with
+   `{language: "python", code: "<source>"}`. Requires a bearer token.
+2. The endpoint loads the `Problem` by slug, extracts the first top-level
+   `def` from `starter_code["python"]` as the entrypoint name (so problems
+   don't have to carry a separate "entrypoint" column), and hands off to the
+   `SandboxRunner`.
+3. `Validator` performs an AST-level early-reject pass (forbidden imports,
+   `eval` / `exec` / `open` / `os.system` / `shutil.rmtree` / …). **Defense
+   in depth — the sandbox is the real boundary.** A reject returns status
+   `rejected` with a learner-readable reason; no container is launched.
+4. `SandboxRunner` (`backend/app/services/sandbox_runner.py`):
+   - materializes a per-run host dir under `<tmpdir>/codecoach/runs/<uuid>/`
+     containing `user_code.py` and `runner.json` (entrypoint + test cases +
+     per-test timeout),
+   - launches the `codecoach-sandbox-python:latest` image (build with
+     `make sandbox-image`) with:
+     - `network_disabled=True`
+     - `read_only=True` rootfs + `tmpfs={"/tmp": "size=64m"}`
+     - `mem_limit=256m`, `memswap_limit=256m`, `nano_cpus=1_000_000_000`,
+       `pids_limit=64`
+     - `user="1000:1000"`, `cap_drop=["ALL"]`,
+       `security_opt=["no-new-privileges:true"]`
+     - the per-run host dir bind-mounted **read-only** at `/work`,
+     - `auto_remove=False` (the runner removes manually in a `finally` so it
+       can still read logs after exit),
+   - enforces a host wall-clock cap via `container.wait(timeout=…)`; on
+     timeout the runner `kill`s the container and returns
+     `status: overall_timeout`.
+5. The in-container harness (`backend/sandbox/runner.py`):
+   - imports `user_code.py`, looks up the entrypoint,
+   - runs each test case with a per-test `SIGALRM` so a single runaway case
+     can't burn the whole budget,
+   - emits one JSON line on stdout describing the overall status and every
+     per-test `{status, passed, expected, output, stdout, stderr,
+     duration_ms, error}`.
+6. The runner parses the last stdout line, removes the container, wipes the
+   host run dir, and returns a `RunResponse` to the client.
+7. The frontend renders the per-test rows in the results panel (expanded
+   automatically when a test fails).
 
 ## Data model
 
@@ -127,6 +150,9 @@ design.
 - `GET  /problems`, `GET /problems/{slug}` — require a bearer token.
 - `POST /problems` — admin-only (`is_admin=true`). Used by the seed script
   and a future admin UI; the learner frontend never calls it.
+- `POST /problems/{slug}/run` — require a bearer token. Validates code,
+  executes it in the sandbox against the problem's hidden test cases, and
+  returns per-test results. Stateless (no `RunResult` row yet).
 
 ## What lives where — quick reference
 
@@ -135,10 +161,10 @@ design.
 | HTTP routes | `backend/app/api/*.py` |
 | DB models | `backend/app/db/models/*.py` |
 | Business logic | `backend/app/services/*.py` |
-| AI prompt templates | `backend/app/services/prompts/*.md` |
-| Sandbox base images | `backend/sandbox/*.Dockerfile` |
-| UI routes | `frontend/src/routes/*` |
-| UI features | `frontend/src/features/<feature>/*` |
-| Shared UI | `frontend/src/components/ui/*` |
+| Sandbox image + in-container harness | `backend/sandbox/python.Dockerfile`, `backend/sandbox/runner.py` |
+| AI prompt templates (planned, M3) | `backend/app/services/prompts/*.md` |
+| UI pages | `frontend/src/pages/*.tsx` |
+| API client + types | `frontend/src/api.ts` |
+| Auth context | `frontend/src/auth.tsx` |
 
 See [`security.md`](security.md) for the sandbox threat model and [`hint-ladder.md`](hint-ladder.md) for how hints escalate.

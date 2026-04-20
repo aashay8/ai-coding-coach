@@ -2,7 +2,8 @@
 SHELL := /usr/bin/env bash
 
 .PHONY: help install install-pre-commit up down logs migrate revision \
-        lint format typecheck test test-cov check dev frontend-dev clean
+        lint format typecheck test test-cov check dev frontend-dev \
+        sandbox-image clean
 
 help: ## Show this help
 	@awk 'BEGIN {FS = ":.*##"; printf "\nUsage:\n  make \033[36m<target>\033[0m\n\nTargets:\n"} \
@@ -55,6 +56,9 @@ dev: ## Run backend (and frontend if present) with live reload
 
 frontend-dev: ## Run only the frontend dev server
 	cd frontend && npm run dev
+
+sandbox-image: ## Build the Python sandbox Docker image used by /problems/{slug}/run
+	docker build -f backend/sandbox/python.Dockerfile -t codecoach-sandbox-python:latest backend/sandbox
 
 clean: ## Remove caches and build artifacts
 	find . -type d \( -name __pycache__ -o -name .pytest_cache -o -name .mypy_cache -o -name .ruff_cache \) -prune -exec rm -rf {} +

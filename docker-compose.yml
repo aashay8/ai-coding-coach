@@ -15,7 +15,9 @@ services:
     ports:
       - "${POSTGRES_PORT:-5432}:5432"
     volumes:
-      - codecoach-pg:/var/lib/postgresql/data
+      # Bind mount to ./data/postgres so the datafiles live in the repo tree,
+      # easy to `rm -rf` when you change creds/ports and want a clean slate.
+      - ./data/postgres:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-codecoach} -d ${POSTGRES_DB:-codecoach}"]
       interval: 5s
@@ -31,13 +33,9 @@ services:
     ports:
       - "6379:6379"
     volumes:
-      - codecoach-redis:/data
+      - ./data/redis:/data
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
       timeout: 3s
       retries: 10
-
-volumes:
-  codecoach-pg:
-  codecoach-redis:

@@ -120,7 +120,7 @@ disallow_untyped_defs = false
 disallow_incomplete_defs = false
 
 [[tool.mypy.overrides]]
-module = ["docker.*", "jose.*", "passlib.*", "testcontainers.*", "redis.*"]
+module = ["docker.*", "jose.*", "passlib.*", "testcontainers.*", "redis.*", "requests.*"]
 ignore_missing_imports = true
 
 [tool.pydantic-mypy]

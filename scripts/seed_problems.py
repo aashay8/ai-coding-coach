@@ -12,6 +12,14 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import sys
+from pathlib import Path
+
+# The app is laid out so imports resolve as `app.*` with `backend/` on the
+# path (pytest uses `pythonpath = ["backend"]`, alembic uses
+# `prepend_sys_path = backend`). This script is launched from the repo root,
+# so wire that up before importing.
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "backend"))
 
 from app.core.config import get_settings
 from app.core.logging import configure_logging

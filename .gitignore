@@ -25,6 +25,7 @@ poetry.toml
 node_modules/
 frontend/dist/
 frontend/.vite/
+*.tsbuildinfo
 *.log
 
 # Env files
@@ -41,6 +42,9 @@ frontend/.vite/
 # Docker / sandbox run artifacts
 /var/lib/codecoach/
 sandbox-runs/
+
+# Bind-mounted container data (Postgres, Redis)
+/data/
 
 # Alembic local overrides
 alembic.ini.local

@@ -32,7 +32,7 @@ Every user-code execution MUST run in a container launched with **all** of these
 | Non-root user | `user` | `"1000:1000"` (baked into base image) |
 | Read-only rootfs | `read_only` | `True` |
 | Writable scratch | `tmpfs` | `{"/tmp": "size=64m"}` |
-| Work dir (per-run mount) | `volumes` | host temp dir → `/work` (rw, single run) |
+| Work dir (per-run mount) | `volumes` | host temp dir → `/work` (**ro**, single run) |
 | Memory cap | `mem_limit` | `"256m"` (tunable per problem) |
 | Swap disabled | `memswap_limit` | equal to `mem_limit` |
 | CPU cap | `nano_cpus` | `1_000_000_000` (1 vCPU) |
@@ -40,13 +40,19 @@ Every user-code execution MUST run in a container launched with **all** of these
 | No privilege | `privileged` | `False` (default; never override) |
 | Drop capabilities | `cap_drop` | `["ALL"]` |
 | No new privileges | `security_opt` | `["no-new-privileges:true"]` |
-| Auto-remove | `auto_remove` | `True` |
-| Wall-clock timeout | runner-enforced | `<= 10s` default |
+| Auto-remove | `auto_remove` | `False` — runner removes in `finally` after reading logs |
+| Wall-clock timeout | runner-enforced via `container.wait(timeout=…)` | `<= 10s` default |
 
 Additionally:
 
-- Per-run host temp dirs are created under a dedicated root (e.g. `/var/lib/codecoach/runs/<uuid>`),
-  `chmod 700`, removed after the run.
+- Per-run host temp dirs are created under `<tmpdir>/codecoach/runs/<uuid>/`
+  (system temp so macOS Docker Desktop's default file-sharing picks it up
+  without extra config), and are `shutil.rmtree`d in a `finally` after the
+  run. The directory is bind-mounted **read-only** into the container —
+  user code can't mutate its own source at runtime.
+- The in-container harness emits a single JSON line on stdout describing
+  the overall status and every per-test result; the host parses that line.
+  Anything else on stdout/stderr is non-contractual debug output.
 - Base images are **pinned by digest** in `backend/sandbox/*.Dockerfile`.
 - Base images contain only the language runtime + the test harness. **No package
   manager, no curl/wget, no compiler unless the language needs it.**
