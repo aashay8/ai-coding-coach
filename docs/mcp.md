@@ -51,6 +51,16 @@ is **free, local, and privacy-respecting** — consistent with CodeCoach's core 
   the "did this feature actually work in a browser?" check.
 - **Stage:** start using it once M5 (frontend shell) lands.
 
+### LeetCode MCP
+- **Package:** `@jinzcdev/leetcode-mcp-server` (community; Node).
+- **Why:** Our seed problems use LeetCode slugs (`two-sum`, `valid-parentheses`, …).
+  Fetching canonical problem text, examples, constraints, and tags directly from the
+  LeetCode GraphQL API beats scraping or hand-copying.
+- **Scope:** read-only; no credentials required for public problems.
+- **Caveat:** hidden official test cases are not exposed — only the examples on the
+  problem page. That is fine for our seed: use the examples as test cases and add a
+  few by hand.
+
 ### Ollama MCP *(optional)*
 - **Package option:** `rawveg/ollama-mcp` or an equivalent community server.
 - **Why:** List local models, check whether the model CodeCoach expects is actually
@@ -69,7 +79,7 @@ These would violate `AGENTS.md` §1.
 ## What's wired up in this repo
 
 The repo ships with a project-scope **[`.mcp.json`](../.mcp.json)** containing the
-three servers that work out of the box via `npx` and require no paid account or
+servers that work out of the box via `npx` and require no paid account or
 global system changes:
 
 | Server | Purpose | First-run prep |
@@ -77,6 +87,7 @@ global system changes:
 | `context7` | `@upstash/context7-mcp` — version-pinned library docs | none |
 | `playwright` | `@playwright/mcp` — drive a real browser for UI smoke-tests | `npx playwright install` once |
 | `postgres` | `@modelcontextprotocol/server-postgres` — read-only SQL introspection | `make up` (Postgres must be running) |
+| `leetcode` | `@jinzcdev/leetcode-mcp-server` — fetch canonical LeetCode problem text, examples, constraints, tags | none |
 
 Claude Code will prompt to approve each server the first time it sees `.mcp.json`.
 Review and accept.

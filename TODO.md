@@ -24,7 +24,31 @@ make dev                                        # backend on :8000, frontend on 
 
 ## What's NOT done (pick one and start)
 
-### M3 — Ollama hint service (recommended next)
+### Seed data enrichment (recommended *first* — blocks nothing, big UX win)
+- [ ] Use the **`leetcode` MCP server** (configured in `.mcp.json`, provided by
+      `@jinzcdev/leetcode-mcp-server@latest`) to fetch canonical problem data for each
+      slug in `backend/app/services/problem_seed.py` (`two-sum`, `valid-parentheses`,
+      `reverse-linked-list`, `longest-substring-without-repeating-characters`,
+      `number-of-islands`, `climbing-stairs`).
+- [ ] Rewrite each `description` as markdown with three sections:
+      1. Problem statement (first paragraph from LeetCode)
+      2. `## Examples` — at least 2 worked examples with input / output / explanation
+      3. `## Constraints` — bulleted list from the LeetCode problem page
+- [ ] Expand `test_cases` to cover the examples shown on the LeetCode page **plus**
+      a few edge cases (empty input, single element, max-constraint smoke test).
+      Keep the existing shape: `[{"input": {...kwargs}, "expected": <value>}, ...]`
+      — `input` is splatted as kwargs into the entrypoint (see `backend/sandbox/runner.py::_run_one`).
+- [ ] After editing, re-run `poetry run python scripts/seed_problems.py` — the seed
+      is idempotent (upserts by slug) so this just refreshes rows in place.
+- [ ] **Do NOT** import or hard-code LeetCode's hidden official tests — they aren't
+      exposed via the GraphQL API anyway. Only use the examples on the public
+      problem page + hand-authored edge cases.
+- [ ] Verify in the UI: `make dev`, open `/problems/two-sum`, confirm description
+      renders with Examples + Constraints sections (currently `pre-wrap`, so
+      markdown shows as plain text — see also the "markdown rendering" follow-up
+      in M5 polish).
+
+### M3 — Ollama hint service (recommended next *after* seed enrichment)
 - [ ] `backend/app/services/ollama_client.py` — thin async HTTP client for
       `http://localhost:11434/api/generate` and `/api/tags`. Retries +
       timeouts.
@@ -57,6 +81,16 @@ make dev                                        # backend on :8000, frontend on 
 - [ ] Root-cause the local `ruff check backend` SIGSEGV. Try: reinstall ruff
       in the conda env, pin version, run under `arch -arm64` / `arch -x86_64`
       to rule out rosetta, or bisect files.
+
+## MCP servers available to the next session
+
+- `context7` — library docs (FastAPI, React, etc.)
+- `playwright` — drive a real browser for UI smoke-tests
+- `postgres` — read-only SQL introspection against the dev DB
+- `leetcode` — **newly added** (`@jinzcdev/leetcode-mcp-server`). Use its tools to
+  fetch problem text, examples, constraints, and tags. No credentials needed for
+  public problems. First thing to do in a fresh session: run `/mcp` and approve it if
+  it isn't already green.
 
 ## Things the next session should be aware of
 

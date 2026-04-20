@@ -15,6 +15,10 @@
         "@modelcontextprotocol/server-postgres",
         "postgresql://codecoach:codecoach@localhost:5432/codecoach"
       ]
+    },
+    "leetcode": {
+      "command": "npx",
+      "args": ["-y", "@jinzcdev/leetcode-mcp-server@latest", "--site", "global"]
     }
   }
 }
