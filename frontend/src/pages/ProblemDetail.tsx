@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import Editor from "@monaco-editor/react";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 
 import { ApiError, api } from "../api";
 import type { Problem, RunResponse, TestResult } from "../api";
@@ -103,9 +105,11 @@ export default function ProblemDetail() {
                 </span>
               ))}
             </div>
-            <pre className="whitespace-pre-wrap font-sans text-sm leading-relaxed">
-              {problemQuery.data.description}
-            </pre>
+            <div className="prose prose-invert prose-sm max-w-none prose-pre:bg-panel prose-pre:border prose-pre:border-border prose-code:text-accent prose-code:before:content-none prose-code:after:content-none prose-headings:text-text prose-headings:font-semibold prose-h2:mt-6 prose-h2:text-lg prose-h3:text-base prose-strong:text-text prose-a:text-accent">
+              <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                {problemQuery.data.description}
+              </ReactMarkdown>
+            </div>
           </section>
 
           {/* Right: editor + toolbar + results */}
