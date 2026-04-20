@@ -1,114 +1,110 @@
-# M1 — Backend skeleton: handoff
+# Handoff — resume here in a new session
 
-## What's committed (clean, green)
+## State of the world (last verified 2026-04-20)
 
-| Commit | What |
-|---|---|
-| `f643f3b` | `asyncpg ^0.29.0 → ^0.30.0`; add `redis.*` to mypy `ignore_missing_imports` |
-| `567d292` | `backend/app/core/config.py` + `logging.py` |
-| `e2b9276` | `backend/app/db/base.py` + `session.py`; fix pre-commit mypy deps (fastapi/httpx/redis) |
+- **M0 / M1 / M2 / M4** are ✅ on disk. M4 is uncommitted on `main` pending a
+  real end-to-end run (needs Docker Desktop + `make sandbox-image`).
+- **M5 core flow** is ✅ on disk (also uncommitted): Tailwind, TanStack
+  Query, Monaco editor, `/problems` list, `/problems/:slug` split-pane detail
+  with Run button + per-test results panel.
+- Ruff currently **segfaults** locally (`poetry run ruff check backend` →
+  SIGSEGV). Environment issue, not code. `make check` is blocked until this
+  is debugged. Frontend `npm run typecheck` is clean.
 
----
-
-## What's written but NOT committed
-
-All files below are in the working tree (`git status` shows them as staged `A` or untracked `??`).
-
-### Files that are ready to commit as-is
-- `backend/app/main.py` — FastAPI app factory, CORS, lifespan, includes health router
-- `backend/alembic/env.py` — async migration env (`asyncio.run` + `run_sync`)
-- `backend/alembic/script.py.mako` — standard Alembic revision template
-- `backend/alembic/versions/.gitkeep` — keeps the dir in git
-- `alembic.ini` (repo root) — `script_location = backend/alembic`, `prepend_sys_path = backend`
-- `backend/tests/conftest.py` — module-scoped `PostgresContainer` + `RedisContainer` fixtures, three `AsyncClient` variants
-- `backend/tests/test_health.py` — three passing tests (all_up, db_down, ollama_down)
-- `docs/setup.md` — added note that `make migrate` works (no migrations yet, just verifies connectivity)
-- `README.md` — M0+M1 marked ✅, M2 marked as next
-
-### ⚠️ `backend/app/api/health.py` — has a bug, fix before committing
-
-**Bug:** `_ping_redis` uses **sync** `redis.Redis` and `redis.from_url`, then calls `await client.ping()` and `await client.aclose()`. Awaiting sync methods raises `TypeError` at runtime and confuses mypy.
-
-**Root cause:** user edited from `redis.asyncio.from_url` → `redis.from_url` while trying to resolve a mypy version conflict (see below).
-
-**Fix options (choose one):**
-
-**Option A (recommended) — switch back to `redis.asyncio` + update pre-commit mypy rev**
-
-```python
-# in _ping_redis:
-import redis.asyncio as aioredis
-
-client = aioredis.from_url(redis_url, socket_connect_timeout=2)  # type: ignore
-try:
-    await client.ping()  # type: ignore
-...
-    await client.aclose()
-```
-
-And in `.pre-commit-config.yaml`, update the mypy rev from `v1.11.2` to whatever the latest available `mirrors-mypy` tag is (check https://github.com/pre-commit/mirrors-mypy/tags). The installed local mypy is **1.20.1**; the pre-commit hook is still pinned to **1.11.2**, causing behavior differences in how redis async stubs are checked.
-
-**Option B — avoid the redis client entirely, use TCP check**
-
-```python
-async def _ping_redis(redis_url: str) -> str:
-    from urllib.parse import urlparse
-    parsed = urlparse(redis_url)
-    host = parsed.hostname or "localhost"
-    port = parsed.port or 6379
-    try:
-        _, writer = await asyncio.wait_for(
-            asyncio.open_connection(host, port), timeout=2.0
-        )
-        writer.close()
-        await writer.wait_closed()
-    except Exception:
-        logger.debug("Redis ping failed", exc_info=True)
-        return "unavailable"
-    else:
-        return "ok"
-```
-No redis import, no stubs, no mypy conflict. Tradeoff: only checks TCP reachability, not Redis protocol health.
-
----
-
-## Mypy version mismatch (context for the next session)
-
-| Env | mypy version | `redis.asyncio.from_url` | `await client.ping()` |
-|---|---|---|---|
-| `poetry run mypy` (local) | **1.20.1** | untyped → needs `# type: ignore[no-untyped-call]` | no error |
-| pre-commit hook | **1.11.2** | typed → ignore is **unused** → `[unused-ignore]` error | `Awaitable[bool]\|bool` → `[misc]` error |
-
-They are mutually exclusive. The conflict goes away if the pre-commit rev is updated to a version ≥ the local install (1.20.1), OR if the redis client is replaced with a raw TCP check (Option B above).
-
----
-
-## Commits still needed (after fixing health.py)
-
-```
-feat(api): add FastAPI app factory and GET /health endpoint
-chore(alembic): add async Alembic plumbing (no migrations yet)
-test(health): add /health tests with testcontainers Postgres + Redis
-docs: update README roadmap and setup.md for M1 completion
-```
-
----
-
-## Verification checklist before closing M1
+## How to confirm in 30 seconds
 
 ```bash
-conda activate coding_coach
-make check          # ruff + mypy + pytest — must be all green
-make migrate        # must print "Will assume transactional DDL" with no error
-curl http://localhost:8000/health   # after make dev — {"status":"ok",...}
+git log --oneline -6
+make sandbox-image                              # one-time docker build
+make up && make migrate
+poetry run python scripts/seed_problems.py
+make dev                                        # backend on :8000, frontend on :5173
+# browse: http://localhost:5173
 ```
 
----
+## What's NOT done (pick one and start)
 
-## M2 starting point
+### M3 — Ollama hint service (recommended next)
+- [ ] `backend/app/services/ollama_client.py` — thin async HTTP client for
+      `http://localhost:11434/api/generate` and `/api/tags`. Retries +
+      timeouts.
+- [ ] `backend/app/services/hint_service.py` — ladder-level prompt templates
+      (`nudge` → `concept` → `pseudocode` → `targeted` → `explanation`) and
+      aggressiveness knob (`subtle` / `balanced` / `explicit`).
+- [ ] Redis cache keyed by `sha256(problem_id, code_norm, aggressiveness, level)`.
+- [ ] `POST /sessions/{id}/hint` endpoint. Needs a `Session` model first.
+- [ ] New Alembic revision for `sessions` + `hint_events` tables.
+- [ ] Tests with a fake Ollama server (httpx's `MockTransport`).
 
-Once M1 is committed:
-- `User` model in `backend/app/db/models/user.py` (inherits `Base`)
-- First real Alembic revision: `make revision m="add users table"`
-- JWT auth endpoints: `POST /auth/register`, `POST /auth/token`
-- `Problem` model + CRUD + seed script
+### M4-followups — sandbox polish + tests
+- [ ] Docker-gated integration test (`backend/tests/test_sandbox.py`) that
+      actually runs a real container against the `two-sum` problem and
+      asserts network-disabled / non-root / timeout behaviour.
+- [ ] Wire `make check` to skip / run that test based on `docker info`.
+- [ ] Persist runs to a `run_results` table once the `Session` model lands
+      (today's endpoint is stateless on purpose).
+
+### M5 — follow-up polish (deferred per user preference)
+- [ ] Port login/register pages from legacy CSS to Tailwind.
+- [ ] Delete `frontend/src/pages/Home.tsx` (unused after router change).
+- [ ] Markdown rendering for `Problem.description` (currently `pre-wrap`).
+- [ ] Keyboard shortcut for Run (e.g. ⌘⏎).
+- [ ] Generate TS types from `/openapi.json` so `api.ts` stays in sync.
+- [ ] Vitest + Testing Library for the list/detail components.
+- [ ] Optional shadcn/ui adoption — confirm with user before pulling it in.
+
+### Ruff segfault
+- [ ] Root-cause the local `ruff check backend` SIGSEGV. Try: reinstall ruff
+      in the conda env, pin version, run under `arch -arm64` / `arch -x86_64`
+      to rule out rosetta, or bisect files.
+
+## Things the next session should be aware of
+
+- **User preference (persisted):** ship runnable end-to-end features first,
+  polish/tests/lint later. See `AGENTS.md §4.2` and memory
+  `feedback_implementation_first.md`. Don't spend a session porting working
+  pages to Tailwind before the next feature works.
+- **Sandbox image** is NOT auto-built. If a learner presses Run before
+  `make sandbox-image`, the API returns `status: harness_error` with a
+  message pointing at the exact build command.
+- **bcrypt pin**: `bcrypt ~4.0.1` in `pyproject.toml`. Passlib 1.7.4's bcrypt
+  backend reads `bcrypt.__about__` which was removed in bcrypt 5.x. Don't
+  unpin without switching to argon2 or a newer passlib.
+- **Testcontainer loop scope**: `asyncio_default_fixture_loop_scope = "module"`
+  in `pyproject.toml`; every async fixture in `backend/tests/conftest.py`
+  sets `loop_scope="module"`. Test clients use `NullPool` because pooled
+  asyncpg connections crash across pytest's per-test event loops.
+- **App factory pattern**: `backend/app/main.py` builds the engine +
+  sessionmaker **eagerly** (outside lifespan) because httpx `ASGITransport`
+  skips the lifespan hook. Don't move engine creation into lifespan.
+- **Runs router** (`backend/app/api/runs.py`) shares `prefix="/problems"`
+  with the problems router. FastAPI resolves by method+path; keep that in
+  mind when adding more nested routes.
+- **Entrypoint extraction**: `/problems/{slug}/run` finds the first
+  top-level `def` in `starter_code["python"]` and calls that on the user's
+  submission. New problems must follow that convention or the run returns
+  `missing_entrypoint`.
+- **Test cases shape**: `[{"input": {...kwargs}, "expected": <value>}, ...]`.
+  `input` is splatted as keyword args into the entrypoint; see
+  `backend/sandbox/runner.py::_run_one`.
+- **Admin promotion** is intentional DB-only: `UPDATE users SET is_admin =
+  true WHERE email = '...'`. No endpoint for this; operator concern.
+- **Data persistence**: Postgres + Redis bind-mount to `./data/` (git-ignored).
+  Changing `POSTGRES_USER`/`_PASSWORD`/`_DB` requires `rm -rf data/postgres`.
+
+## Files that are the best entry points for each concern
+
+| If you want to… | Start with |
+|---|---|
+| Understand the backend shape | [backend/app/main.py](backend/app/main.py) |
+| Add a new endpoint | copy [backend/app/api/problems.py](backend/app/api/problems.py) |
+| Add a new model | [backend/app/db/models/problem.py](backend/app/db/models/problem.py) + the initial Alembic revision |
+| Understand auth | [backend/app/core/security.py](backend/app/core/security.py) + [backend/app/api/deps.py](backend/app/api/deps.py) |
+| Touch the sandbox path | [backend/app/services/sandbox_runner.py](backend/app/services/sandbox_runner.py) + [backend/sandbox/runner.py](backend/sandbox/runner.py) + [backend/sandbox/python.Dockerfile](backend/sandbox/python.Dockerfile) |
+| Change the validator | [backend/app/services/validator.py](backend/app/services/validator.py) + [backend/tests/test_validator.py](backend/tests/test_validator.py) |
+| Run something end-to-end | [scripts/dev.sh](scripts/dev.sh) or [ecosystem.config.cjs](ecosystem.config.cjs) |
+| Understand the sandbox contract | [docs/security.md](docs/security.md) |
+| Understand hints (before M3) | [docs/hint-ladder.md](docs/hint-ladder.md) |
+| Problem browser UI | [frontend/src/pages/ProblemsList.tsx](frontend/src/pages/ProblemsList.tsx) |
+| Editor + Run panel | [frontend/src/pages/ProblemDetail.tsx](frontend/src/pages/ProblemDetail.tsx) |
+| Frontend API contract | [frontend/src/api.ts](frontend/src/api.ts) |

@@ -114,6 +114,13 @@ fit, ask before inventing a new top-level directory.
    ones.
 
 ### 4.2 While changing code
+- **Implementation first, polish last.** Ship the runnable end-to-end path
+  before investing in Tailwind/shadcn migrations of pages that already work,
+  lint cleanup, or extensive test scaffolding. Only do the minimum of each
+  that's needed for the feature to *run* — the user will call out when to
+  circle back for cleanup. This overrides §4.4 tests/docs when those would
+  block visible progress on a new feature; add them in a follow-up commit
+  on the same branch.
 - **Prefer editing existing files** over creating new ones.
 - **Don't create documentation files, planning docs, or summary markdowns** unless the
   user asked. Conversation-level notes belong in the PR description, not the repo.

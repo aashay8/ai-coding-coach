@@ -175,15 +175,58 @@ coding_coach_2/
 # copies .env.example → .env. Idempotent — safe to re-run.
 ./scripts/setup.sh
 
-# Start dev services (Postgres + Redis)
+# Start dev services (Postgres + Redis, bind-mounted to ./data/)
 make up
 
-# Run migrations (works once the backend is scaffolded in M1)
+# Apply migrations (first time only; later only when new revisions land)
 make migrate
+
+# Seed the starter problem set (idempotent upsert-by-slug)
+poetry run python scripts/seed_problems.py
+
+# Install frontend deps (first time only)
+cd frontend && npm install && cd ..
 
 # Run backend + frontend with live reload
 make dev
 ```
+
+**Dev data lives in `./data/`.** Postgres and Redis are bind-mounted to `./data/postgres`
+and `./data/redis` (git-ignored). To wipe state when you change credentials or want a
+clean slate: `docker compose down && rm -rf data/postgres data/redis && make up`.
+
+**PM2 option.** If you prefer a process manager over two terminals, an
+[`ecosystem.config.cjs`](ecosystem.config.cjs) is included:
+
+```bash
+npm install -g pm2
+conda activate coding_coach   # PM2 inherits PATH — poetry must resolve from this env
+pm2 start ecosystem.config.cjs
+pm2 status                    # see both apps
+pm2 logs                      # tail combined logs
+pm2 stop all && pm2 delete all
+```
+
+PM2 only manages the backend (uvicorn) and frontend (vite) — Postgres, Redis, and
+Ollama stay under `docker compose` / system services.
+
+**Frontend.** [`frontend/`](frontend/) is a Vite + React + TypeScript app.
+Routes: `/login`, `/register`, `/problems` (list, filterable by
+difficulty/tag), `/problems/:slug` (LeetCode-style split pane — description
+left, Monaco editor + Run button + per-test results right). JWT is kept in
+`localStorage`; Vite proxies `/auth`, `/problems`, `/health` to
+`localhost:8000` so no CORS headaches in dev. Stack: Tailwind CSS,
+TanStack Query, `@monaco-editor/react`, `react-router-dom`.
+
+**Run user code.** Before the first **Run**, build the sandbox image once:
+
+```bash
+make sandbox-image      # docker build backend/sandbox → codecoach-sandbox-python:latest
+```
+
+Docker Desktop must be running. Each submission is executed in an ephemeral
+container with no network, read-only FS, non-root user, dropped capabilities,
+and CPU/memory/wall-clock caps — see [`docs/security.md`](docs/security.md).
 
 **Common Make targets**
 
@@ -228,8 +271,8 @@ See [`docs/mcp.md`](docs/mcp.md) for the current config. A project-scope
 2. **M1 — Backend skeleton** ✅ — FastAPI app factory, Pydantic settings, JSON logging, async SQLAlchemy session, `GET /health` (DB + Redis + Ollama status), Alembic async plumbing, testcontainer-backed test suite.
 3. **M2 — Auth + problems** ✅ — `User` / `Problem` models, initial Alembic migration, bcrypt password hashing, HS256 JWT, `/auth/register` + `/auth/token` + `/auth/me`, `/problems` list/detail (authed) + admin-only create, and a seed script (`scripts/seed_problems.py`) that idempotently loads a starter problem set.
 4. **M3 — Ollama hint service** — client, hint ladder, aggressiveness knob, Redis-cached responses.
-5. **M4 — Sandbox runner** — validator + Docker execution with resource limits, result streaming.
-6. **M5 — Frontend shell** — Vite + Tailwind + routes, auth, problem browser, Monaco editor.
+5. **M4 — Sandbox runner** ✅ — AST validator + Docker execution with non-root user, `--network none`, read-only FS, CPU/memory/PIDs/wall-clock caps; `POST /problems/{slug}/run` returns per-test results. Build the image once via `make sandbox-image`.
+6. **M5 — Frontend shell** ✅ *(core flow)* — Vite + React + TS scaffold, Tailwind, TanStack Query, login/register, `/problems` browser (filter by difficulty/tag), and `/problems/:slug` LeetCode-style split pane with Monaco editor + Run button + per-test results. Polish (shadcn/ui, markdown rendering, keyboard shortcuts) deferred.
 7. **M6 — Coach UX** — hint panel, aggressiveness slider, session journal, run button wired to sandbox.
 8. **M7 — Spaced revisit + polish** — scheduled re-surfacing, keyboard shortcuts, a11y pass.
 

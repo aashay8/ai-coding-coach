@@ -12,6 +12,7 @@ Highlights worth repeating up front — these are non-negotiable:
 - The app runs locally via the Conda env `coding_coach` + Poetry. Docker is for the
   user-code sandbox (and optional dev Postgres/Redis) only.
 - Postgres is the only database.
+- DO NOT READ and WRITE files specified by .claudeignore 
 
 If a task appears to require violating any of the above, stop and ask.
 
