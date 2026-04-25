@@ -6,7 +6,7 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 
 import { ApiError, api } from "../api";
-import type { Problem, RunResponse, TestResult } from "../api";
+import type { Aggressiveness, HintResult, Problem, RunResponse, TestResult } from "../api";
 import { useAuth } from "../auth";
 
 // Per-problem autosaved draft of the learner's code. Keyed by slug so moving
@@ -56,6 +56,41 @@ export default function ProblemDetail() {
     setCode(starter);
   };
 
+  // Hint state
+  const [aggressiveness, setAggressiveness] = useState<Aggressiveness>("balanced");
+  const [sessionId, setSessionId] = useState<number | null>(null);
+  const [hint, setHint] = useState<HintResult | null>(null);
+  const [hintError, setHintError] = useState<string | null>(null);
+
+  const hintMutation = useMutation<HintResult, ApiError, { advance: boolean }>({
+    mutationFn: async ({ advance }) => {
+      let sid = sessionId;
+      if (sid === null) {
+        const session = await api.createSession(slug, aggressiveness);
+        setSessionId(session.id);
+        sid = session.id;
+      }
+      return api.getHint(sid, code, advance);
+    },
+    onSuccess: (data) => {
+      setHint(data);
+      setHintError(null);
+    },
+    onError: (err) => {
+      setHintError(err.message);
+    },
+  });
+
+  const onAggressivenessChange = (value: Aggressiveness) => {
+    setAggressiveness(value);
+    // New aggressiveness → new session
+    setSessionId(null);
+    setHint(null);
+    setHintError(null);
+  };
+
+  const [leftTab, setLeftTab] = useState<"description" | "hints">("description");
+
   const statusBanner = useMemo(() => {
     if (!runMutation.data) return null;
     return <RunStatusBanner run={runMutation.data} />;
@@ -65,8 +100,12 @@ export default function ProblemDetail() {
     <div className="h-full flex flex-col">
       <header className="flex items-center justify-between border-b border-border px-6 py-3 shrink-0">
         <div className="flex items-center gap-3">
+          <Link to="/dashboard" className="text-muted hover:text-text text-sm">
+            Dashboard
+          </Link>
+          <span className="text-text/60">/</span>
           <Link to="/problems" className="text-muted hover:text-text text-sm">
-            ← Problems
+            Problems
           </Link>
           <span className="text-text/60">/</span>
           <span className="text-sm">{problemQuery.data?.title ?? slug}</span>
@@ -92,23 +131,65 @@ export default function ProblemDetail() {
 
       {problemQuery.data && (
         <div className="flex-1 min-h-0 grid grid-cols-2 gap-0">
-          {/* Left: description */}
-          <section className="overflow-y-auto border-r border-border p-6">
-            <h1 className="text-2xl font-semibold mb-2">{problemQuery.data.title}</h1>
-            <div className="flex gap-2 mb-4 text-sm">
-              <span className="px-2 py-0.5 rounded bg-panel2 text-muted capitalize">
-                {problemQuery.data.difficulty}
-              </span>
-              {problemQuery.data.tags.map((t) => (
-                <span key={t} className="px-2 py-0.5 rounded bg-panel2 text-muted">
-                  {t}
-                </span>
+          {/* Left: tabs → description | hints */}
+          <section className="flex flex-col min-h-0 border-r border-border">
+            {/* Tab bar */}
+            <div className="flex border-b border-border shrink-0">
+              {(["description", "hints"] as const).map((tab) => (
+                <button
+                  key={tab}
+                  type="button"
+                  onClick={() => setLeftTab(tab)}
+                  className={`px-4 py-2 text-sm capitalize border-b-2 transition-colors ${
+                    leftTab === tab
+                      ? "border-accent text-text"
+                      : "border-transparent text-muted hover:text-text"
+                  }`}
+                >
+                  {tab}
+                  {tab === "hints" && hint && (
+                    <span className="ml-1.5 text-xs text-accent">
+                      L{hint.level + 1}
+                    </span>
+                  )}
+                </button>
               ))}
             </div>
-            <div className="prose prose-invert prose-sm max-w-none prose-pre:bg-panel prose-pre:border prose-pre:border-border prose-code:text-accent prose-code:before:content-none prose-code:after:content-none prose-headings:text-text prose-headings:font-semibold prose-h2:mt-6 prose-h2:text-lg prose-h3:text-base prose-strong:text-text prose-a:text-accent">
-              <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                {problemQuery.data.description}
-              </ReactMarkdown>
+
+            {/* Tab content */}
+            <div className="flex-1 overflow-y-auto p-6">
+              {leftTab === "description" && (
+                <>
+                  <h1 className="text-2xl font-semibold mb-2">{problemQuery.data.title}</h1>
+                  <div className="flex gap-2 mb-4 text-sm">
+                    <span className="px-2 py-0.5 rounded bg-panel2 text-muted capitalize">
+                      {problemQuery.data.difficulty}
+                    </span>
+                    {problemQuery.data.tags.map((t) => (
+                      <span key={t} className="px-2 py-0.5 rounded bg-panel2 text-muted">
+                        {t}
+                      </span>
+                    ))}
+                  </div>
+                  <div className="prose prose-invert prose-sm max-w-none prose-pre:bg-panel prose-pre:border prose-pre:border-border prose-code:text-accent prose-code:before:content-none prose-code:after:content-none prose-headings:text-text prose-headings:font-semibold prose-h2:mt-6 prose-h2:text-lg prose-h3:text-base prose-strong:text-text prose-a:text-accent">
+                    <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                      {problemQuery.data.description}
+                    </ReactMarkdown>
+                  </div>
+                </>
+              )}
+
+              {leftTab === "hints" && (
+                <HintPanel
+                  aggressiveness={aggressiveness}
+                  onAggressivenessChange={onAggressivenessChange}
+                  hint={hint}
+                  hintError={hintError}
+                  isPending={hintMutation.isPending}
+                  onGetHint={() => hintMutation.mutate({ advance: false })}
+                  onNextHint={() => hintMutation.mutate({ advance: true })}
+                />
+              )}
             </div>
           </section>
 
@@ -266,6 +347,126 @@ function Kv({ k, v }: { k: string; v: unknown }) {
     <div>
       <div className="text-muted">{k}</div>
       <pre className="bg-panel p-2 rounded whitespace-pre-wrap">{JSON.stringify(v)}</pre>
+    </div>
+  );
+}
+
+const AGGRESSIVENESS_LABELS: { value: Aggressiveness; label: string; desc: string }[] = [
+  { value: "subtle", label: "Subtle", desc: "Nudge only" },
+  { value: "balanced", label: "Balanced", desc: "Concept + direction" },
+  { value: "explicit", label: "Explicit", desc: "Full explanation" },
+];
+
+const LEVEL_LABELS: Record<number, string> = {
+  0: "Nudge",
+  1: "Concept",
+  2: "Approach",
+  3: "Pseudocode",
+  4: "Code suggestion",
+  5: "Full solution",
+};
+
+type HintPanelProps = {
+  aggressiveness: Aggressiveness;
+  onAggressivenessChange: (v: Aggressiveness) => void;
+  hint: HintResult | null;
+  hintError: string | null;
+  isPending: boolean;
+  onGetHint: () => void;
+  onNextHint: () => void;
+};
+
+function HintPanel({
+  aggressiveness,
+  onAggressivenessChange,
+  hint,
+  hintError,
+  isPending,
+  onGetHint,
+  onNextHint,
+}: HintPanelProps) {
+  return (
+    <div className="space-y-4">
+      {/* Level indicator */}
+      {hint && (
+        <p className="text-xs text-muted">
+          Level {hint.level + 1}/6 — <span className="text-text">{LEVEL_LABELS[hint.level] ?? "Hint"}</span>
+          {hint.cached && <span className="ml-1 opacity-50">(cached)</span>}
+        </p>
+      )}
+
+      {/* Aggressiveness picker */}
+      <div>
+        <p className="text-xs text-muted mb-2">Hint style</p>
+        <div className="flex rounded border border-border overflow-hidden text-xs">
+          {AGGRESSIVENESS_LABELS.map(({ value, label, desc }) => (
+            <button
+              key={value}
+              type="button"
+              title={desc}
+              onClick={() => onAggressivenessChange(value)}
+              className={`flex-1 py-1.5 transition-colors ${
+                aggressiveness === value
+                  ? "bg-accent text-white"
+                  : "text-muted hover:bg-panel2"
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Action buttons */}
+      <div className="flex gap-2">
+        {!hint ? (
+          <button
+            type="button"
+            onClick={onGetHint}
+            disabled={isPending}
+            className="px-4 py-1.5 text-sm rounded bg-accent text-white disabled:opacity-60"
+          >
+            {isPending ? "Thinking…" : "Get Hint"}
+          </button>
+        ) : (
+          <>
+            <button
+              type="button"
+              onClick={onGetHint}
+              disabled={isPending}
+              className="px-3 py-1.5 text-sm rounded border border-border text-muted disabled:opacity-60"
+            >
+              {isPending ? "Thinking…" : "Same hint"}
+            </button>
+            {hint.level < 5 && (
+              <button
+                type="button"
+                onClick={onNextHint}
+                disabled={isPending}
+                className="px-4 py-1.5 text-sm rounded bg-accent text-white disabled:opacity-60"
+              >
+                {isPending ? "Thinking…" : "Next hint →"}
+              </button>
+            )}
+            {hint.level >= 5 && (
+              <span className="text-xs text-muted self-center">
+                Maximum hint level reached.
+              </span>
+            )}
+          </>
+        )}
+      </div>
+
+      {/* Hint content */}
+      {hintError && (
+        <p className="text-danger text-sm">Hint unavailable: {hintError}</p>
+      )}
+
+      {hint && !hintError && (
+        <div className="prose prose-invert prose-sm max-w-none prose-pre:bg-panel prose-pre:border prose-pre:border-border prose-code:text-accent prose-code:before:content-none prose-code:after:content-none prose-headings:text-text prose-strong:text-text">
+          <ReactMarkdown remarkPlugins={[remarkGfm]}>{hint.content}</ReactMarkdown>
+        </div>
+      )}
     </div>
   );
 }

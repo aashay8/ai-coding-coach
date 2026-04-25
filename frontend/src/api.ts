@@ -130,6 +130,67 @@ async function request<T>(
   return (await res.json()) as T;
 }
 
+// Mirrors backend/app/schemas/me.py::DifficultyStats.
+export type DifficultyStats = { attempted: number; solved: number };
+
+// Mirrors backend/app/schemas/me.py::RecentAttempt.
+export type RecentAttempt = {
+  problem_slug: string;
+  problem_title: string;
+  difficulty: Difficulty;
+  status: string;
+  submitted_at: string;
+};
+
+// Mirrors backend/app/schemas/me.py::SolvedProblem.
+export type SolvedProblem = {
+  slug: string;
+  title: string;
+  difficulty: Difficulty;
+};
+
+// Mirrors backend/app/schemas/me.py::StatsResponse.
+export type UserStats = {
+  total_attempted: number;
+  total_solved: number;
+  by_difficulty: Record<Difficulty, DifficultyStats>;
+  weak_tags: string[];
+  recent_attempts: RecentAttempt[];
+  hint_sessions: number;
+  solved_problems: SolvedProblem[];
+};
+
+// Mirrors backend/app/schemas/suggest.py::Suggestion.
+export type Suggestion = {
+  slug: string;
+  title: string;
+  difficulty: Difficulty;
+  tags: string[];
+  reason: string;
+};
+
+// Mirrors backend/app/schemas/suggest.py::SuggestResponse.
+export type SuggestResponse = {
+  suggestions: Suggestion[];
+};
+
+export type Aggressiveness = "subtle" | "balanced" | "explicit";
+
+export type Session = {
+  id: number;
+  problem_id: number;
+  aggressiveness: Aggressiveness;
+  current_level: number;
+  created_at: string;
+  updated_at: string;
+};
+
+export type HintResult = {
+  level: number;
+  content: string;
+  cached: boolean;
+};
+
 export const api = {
   register: (email: string, password: string) =>
     request<User>("/auth/register", {
@@ -166,5 +227,25 @@ export const api = {
     request<RunResponse>(`/problems/${encodeURIComponent(slug)}/run`, {
       method: "POST",
       body: JSON.stringify({ language: "python", code }),
+    }),
+
+  createSession: (problem_slug: string, aggressiveness: Aggressiveness) =>
+    request<Session>("/sessions", {
+      method: "POST",
+      body: JSON.stringify({ problem_slug, aggressiveness }),
+    }),
+
+  getHint: (session_id: number, code: string, advance: boolean) =>
+    request<HintResult>(`/sessions/${session_id}/hint`, {
+      method: "POST",
+      body: JSON.stringify({ code, advance }),
+    }),
+
+  getStats: () => request<UserStats>("/me/stats"),
+
+  getSuggestions: () =>
+    request<SuggestResponse>("/me/suggest", {
+      method: "POST",
+      body: JSON.stringify({}),
     }),
 };
