@@ -86,7 +86,7 @@ class RunResult(Base, TimestampMixin):
     )
 
     # Full per-test results list as returned by the sandbox runner.
-    per_test_json: Mapped[list[dict]] = mapped_column(
+    per_test_json: Mapped[list[dict[str, object]]] = mapped_column(
         JSONB, nullable=False, default=list, server_default="[]"
     )
 
