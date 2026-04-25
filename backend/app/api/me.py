@@ -7,7 +7,7 @@ from __future__ import annotations
 # `run_results` tables don't have ORM models in this tree yet.
 import json
 import logging
-from typing import Annotated
+from typing import Annotated, cast
 
 from fastapi import APIRouter, Depends, Request
 from sqlalchemy import text
@@ -256,7 +256,7 @@ def _parse_suggestions(raw: str) -> list[Suggestion]:
         raise ValueError("no JSON array found in Ollama response")
     data = json.loads(raw[start : end + 1])
     if not isinstance(data, list):
-        raise ValueError("parsed value is not a list")
+        raise TypeError("parsed value is not a list")
     suggestions = []
     for item in data:
         if not isinstance(item, dict):
@@ -280,7 +280,7 @@ def _fallback_suggestions(unsolved: list[dict[str, object]]) -> list[Suggestion]
             slug=str(p["slug"]),
             title=str(p["title"]),
             difficulty=str(p["difficulty"]),
-            tags=list(p.get("tags", [])),  # type: ignore[arg-type]
+            tags=[str(t) for t in cast(list[object], p.get("tags", []))],
             reason="Good problem to try next.",
         )
         for p in unsolved[:3]
