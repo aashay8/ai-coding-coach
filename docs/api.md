@@ -128,11 +128,3 @@ for the full pipeline; the shape is captured in `openapi.json` under
 - `409` — duplicate registration.
 - `503` — Ollama is unreachable or the model isn't pulled. `POST /sessions/{id}/hint`
   only.
-
-## Keeping this doc in sync
-
-- `openapi.json` is committed and regenerated from `scripts/export_openapi.py`.
-  Re-run it whenever you add or change a route.
-- This markdown file is hand-maintained; it's the short human-readable map.
-  Keep it thin — details that change frequently (schemas, example payloads
-  beyond a representative one) should live in Swagger, not here.

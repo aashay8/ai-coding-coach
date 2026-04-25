@@ -185,12 +185,6 @@ Tables that exist today (after M3):
   enough to drive the UX. A `HintEvent` table lands with the session journal
   in M6.
 
-Planned for later milestones:
-
-- `Attempt(id, session_id, code, language, submitted_at)` (M6)
-- `RunResult(id, attempt_id, passed, failed, duration_ms, stdout, stderr, per_test_json)` (M6)
-- `HintEvent(id, session_id, level, aggressiveness, prompt_hash, response_md, created_at)` (M6)
-
 Migrations are owned by Alembic. There is no ad-hoc `CREATE TABLE` anywhere else.
 
 ## Auth (as of M2)

@@ -4,8 +4,9 @@ This file is the **single source of truth** for coding conventions, constraints,
 collaboration rules in this repo. It is written in the [AGENTS.md](https://agents.md/)
 style and is intended to be read by *any* modern coding agent — Cursor, Windsurf,
 Claude Code, Aider, Cline, Codex-style CLIs, JetBrains AI, GitHub Copilot Workspace,
-etc. If your tool has a dedicated rules file (`.cursorrules`, `CLAUDE.md`, `.windsurfrules`,
-`.clinerules`, …), it should **defer to this document**.
+etc. If your tool has a dedicated rules file (`.cursorrules`, `.windsurfrules`, `.clinerules`, …),
+it should **defer to this document**. Claude Code uses [`CLAUDE.md`](CLAUDE.md) as its
+primary guide — it is a superset of this file with a knowledge graph and environment quirks.
 
 ---
 
@@ -108,10 +109,9 @@ fit, ask before inventing a new top-level directory.
 ## 4. How agents should work
 
 ### 4.1 Before changing code
-1. Re-read this file and the relevant `docs/*.md`.
-2. Confirm the task does not violate §1 non-negotiables.
-3. Read existing code around the change site. Match local patterns before inventing new
-   ones.
+1. Confirm the task does not violate §1 non-negotiables.
+2. Use the knowledge graph in [`CLAUDE.md`](CLAUDE.md) to identify which files to read for the task area.
+3. Read existing code around the change site. Match local patterns before inventing new ones.
 
 ### 4.2 While changing code
 - **Implementation first, polish last.** Ship the runnable end-to-end path
