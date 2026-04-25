@@ -9,6 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.auth import router as auth_router
 from app.api.health import router as health_router
+from app.api.me import router as me_router
 from app.api.problems import router as problems_router
 from app.api.runs import router as runs_router
 from app.api.sessions import router as sessions_router
@@ -77,6 +78,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # than breaking every client on rollout day.
     app.include_router(health_router)
     app.include_router(auth_router, prefix="/api/v1")
+    app.include_router(me_router, prefix="/api/v1")
     app.include_router(problems_router, prefix="/api/v1")
     app.include_router(runs_router, prefix="/api/v1")
     app.include_router(sessions_router, prefix="/api/v1")
