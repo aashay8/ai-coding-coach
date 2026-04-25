@@ -1,8 +1,9 @@
 from __future__ import annotations
 
-# Run a learner's submission against the hidden test cases of a problem and
-# return per-test results. The endpoint is intentionally stateless — no
-# RunResult row is persisted yet (that lands when the Session model arrives).
+# Run a learner's submission against the hidden test cases of a problem,
+# persist an Attempt + RunResult row, and return per-test results.
+# Persistence failures are non-fatal: logged and swallowed so a DB hiccup
+# never breaks code execution for the learner.
 import ast
 import logging
 from typing import Annotated
@@ -14,6 +15,7 @@ from app.api.deps import get_current_user, get_settings_dep
 from app.core.config import Settings
 from app.db.models.user import User
 from app.db.session import get_db
+from app.repos.attempt import AttemptRepo, RunResultRepo
 from app.repos.problem import ProblemRepo
 from app.schemas.run import Language, RunRequest, RunResponse, RunStatus
 from app.services.sandbox_runner import SandboxRunner
@@ -83,8 +85,25 @@ async def run_submission(
             message="problem starter code has no detectable python function to call",
         )
 
-    return await runner.run_python(
+    result = await runner.run_python(
         user_code=payload.code,
         entrypoint=entrypoint,
         test_cases=problem.test_cases,
     )
+
+    # Persist attempt + run result as a side effect. The try/except means a DB
+    # hiccup never surfaces as a 500 to the learner — code execution is the
+    # critical path; persistence is observability infrastructure.
+    try:
+        attempt = await AttemptRepo(session).create(
+            user_id=_user.id,
+            problem_id=problem.id,
+            code=payload.code,
+            language=payload.language.value,
+        )
+        await RunResultRepo(session).create(attempt_id=attempt.id, run_response=result)
+        await session.commit()
+    except Exception:
+        logger.exception("failed to persist run result (non-fatal)")
+
+    return result
